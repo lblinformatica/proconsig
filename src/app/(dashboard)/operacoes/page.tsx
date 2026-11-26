@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { formatGrupoLabel } from '@/lib/formatters';
 import {
   Search,
   Filter,
@@ -416,10 +417,36 @@ export default function OperacoesPage() {
         'Data Importação': new Date(op.data_importacao).toLocaleString('pt-BR')
       }));
 
-      const ws = XLSX.utils.json_to_sheet(exportData);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Operações');
-      XLSX.writeFile(wb, `operacoes_${new Date().toISOString().split('T')[0]}.xlsx`);
+      const ExcelJS = (await import('exceljs')).default;
+      const workbook = new ExcelJS.Workbook();
+      const ws = workbook.addWorksheet('Operações');
+      const headers = Object.keys(exportData[0]);
+      ws.columns = headers.map(h => ({ header: h, key: h, width: Math.max(h.length + 4, 15) }));
+      const thinBorder = {
+        top: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } }
+      };
+
+      const headerRow = ws.getRow(1);
+      headerRow.font = { bold: true };
+      headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+      headerRow.eachCell({ includeEmpty: true }, (cell) => { cell.border = thinBorder; });
+
+      exportData.forEach(rowData => {
+        const added = ws.addRow(rowData);
+        added.eachCell({ includeEmpty: true }, (cell) => { cell.border = thinBorder; });
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `operacoes_${new Date().toISOString().split('T')[0]}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
     } else if (allData.length === 0) {
       showAlert('Aviso', 'Nenhum dado encontrado para os filtros selecionados.', 'primary');
     }
@@ -843,7 +870,7 @@ export default function OperacoesPage() {
                             {op.cpf_valido ? 'Válido' : 'Inválido'}
                           </span>
                         </td>
-                        <td>{op.grupo}</td>
+                        <td>{formatGrupoLabel(op.grupo)}</td>
                         <td style={{ fontWeight: 600 }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(op.valor)}
                         </td>

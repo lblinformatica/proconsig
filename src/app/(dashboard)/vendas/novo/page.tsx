@@ -3,9 +3,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { ArrowLeft, CheckCircle2, Search, AlertTriangle, UserPlus, Info, ListFilter, Calculator, User, Building, Loader2, Landmark, Wallet, LayoutGrid, X } from 'lucide-react';
 import { validateCPF, formatCPF, formatAgencia } from '@/lib/cpf';
+import { formatGrupoLabel } from '@/lib/formatters';
 import { ConfirmModal } from '@/components/ConfirmModal';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -32,7 +33,7 @@ export default function NovaVenda() {
   const [duplicateModal, setDuplicateModal] = useState(false);
   const [alertModal, setAlertModal] = useState<{ show: boolean, title: string, message: string }>({ show: false, title: '', message: '' });
   const [vendedores, setVendedores] = useState<any[]>([]);
-  const [gruposDisponiveis, setGruposDisponiveis] = useState<(number | string)[]>([]);
+  const [gruposDisponiveis, setGruposDisponiveis] = useState<{ grupo: string; nome_grupo: string }[]>([]);
   const [coeficientesList, setCoeficientesList] = useState<Coeficiente[]>([]);
 
   useEffect(() => {
@@ -49,11 +50,23 @@ export default function NovaVenda() {
       const { data } = await supabase
         .schema(DB_SCHEMA)
         .from('contas')
-        .select('grupo')
+        .select('grupo, nome_grupo')
         .not('grupo', 'is', null)
         .order('grupo', { ascending: true });
       if (data) {
-        const unique = Array.from(new Set(data.map(d => d.grupo).filter(Boolean)));
+        const map = new Map<string, string>();
+        data.forEach(d => {
+          if (d.grupo !== null && d.grupo !== undefined) {
+            const key = String(d.grupo);
+            if (!map.has(key) || (!map.get(key) && d.nome_grupo)) {
+              map.set(key, d.nome_grupo || '');
+            }
+          }
+        });
+        const unique = Array.from(map.entries()).map(([grupo, nome_grupo]) => ({
+          grupo,
+          nome_grupo
+        }));
         setGruposDisponiveis(unique);
       }
     };
@@ -85,7 +98,7 @@ export default function NovaVenda() {
     valor: '', saldo: '', valor_liquido: '', coef: '', parcela: '', prazo: '',
     banco: '', agencia: '', agencia_dv: '', op: '', conta: '', conta_dv: '', tipo_conta: 'corrente',
     contrato: '', grupo: '', empresa_ativacao: '', conta_ativacao: '',
-    inicio_mes: '', inicio_ano: new Date().getFullYear().toString(),
+    inicio_mes: '', inicio_ano: '',
     dia_util: '', empresa_credora: '', observacao: '',
     forma_credito: 'conta', pix_tipo_chave: '', pix_chave: '',
     credito_banco: '', credito_agencia: '', credito_agencia_dv: '',
@@ -156,7 +169,7 @@ export default function NovaVenda() {
       valor: '', saldo: '', valor_liquido: '', coef: '', parcela: '', prazo: '',
       banco: '', agencia: '', agencia_dv: '', op: '', conta: '', conta_dv: '',
       contrato: '', grupo: '', empresa_ativacao: '', conta_ativacao: '',
-      inicio_mes: '', dia_util: '', empresa_credora: '', observacao: '',
+      inicio_mes: '', inicio_ano: '', dia_util: '', empresa_credora: '', observacao: '',
       forma_credito: 'conta', pix_tipo_chave: '', pix_chave: '',
       credito_banco: '', credito_agencia: '', credito_agencia_dv: '',
       credito_conta: '', credito_conta_dv: '',
@@ -287,7 +300,7 @@ export default function NovaVenda() {
             conta_ativacao: '',
             empresa_credora: '',
             inicio_mes: '',
-            inicio_ano: new Date().getFullYear().toString(),
+            inicio_ano: '',
             dia_util: ''
           }));
         } else {
@@ -692,7 +705,7 @@ export default function NovaVenda() {
           conta_ativacao: '',
           empresa_credora: '',
           inicio_mes: '',
-          inicio_ano: new Date().getFullYear().toString(),
+          inicio_ano: '',
           dia_util: ''
         }));
         setSelectedOpIds([]);
@@ -713,7 +726,7 @@ export default function NovaVenda() {
           conta_ativacao: '',
           empresa_credora: '',
           inicio_mes: '',
-          inicio_ano: new Date().getFullYear().toString(),
+          inicio_ano: '',
           dia_util: ''
         }));
         setSelectedOpIds([]);
@@ -1287,7 +1300,9 @@ export default function NovaVenda() {
                     >
                       <option value="">Selecione...</option>
                       {gruposDisponiveis.map(g => (
-                        <option key={g} value={g}>Grupo {g}</option>
+                        <option key={g.grupo} value={g.grupo}>
+                          {formatGrupoLabel(g.grupo, g.nome_grupo)}
+                        </option>
                       ))}
                     </select>
                   </div>

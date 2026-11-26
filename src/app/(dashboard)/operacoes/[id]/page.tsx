@@ -4,6 +4,7 @@ import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
+import { formatGrupoLabel } from '@/lib/formatters';
 import {
   ArrowLeft, UserCheck, UserMinus, FileText,
   Calendar, Hash, DollarSign, Briefcase,
@@ -172,7 +173,7 @@ export default function DetalhesOperacao(props: { params: Promise<{ id: string }
           {/* Configurações */}
           <div>
             <label style={labelStyle}>Grupo</label>
-            <div style={valueStyle}>{operation.grupo}</div>
+            <div style={valueStyle}>{formatGrupoLabel(operation.grupo)}</div>
           </div>
           <div>
             <label style={labelStyle}>Fundo</label>

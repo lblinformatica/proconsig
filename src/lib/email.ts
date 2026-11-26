@@ -23,17 +23,19 @@ export async function sendEmail({
     // Load logo as CID inline attachment if it exists
     let logoAttachment: any = null;
     try {
-      const logoPath = path.join(process.cwd(), 'public', 'branding.png');
+      const novoLogoPath = path.join(process.cwd(), 'public', 'logo_ovale_novo.png');
+      const fallbackLogoPath = path.join(process.cwd(), 'public', 'branding.png');
+      const logoPath = fs.existsSync(novoLogoPath) ? novoLogoPath : fallbackLogoPath;
       if (fs.existsSync(logoPath)) {
         const logoBuffer = fs.readFileSync(logoPath);
         logoAttachment = {
           content: logoBuffer,
-          filename: 'branding.png',
+          filename: path.basename(logoPath),
           contentId: 'branding_logo'
         };
       }
     } catch (logoErr) {
-      console.error('Erro ao carregar branding.png para anexo de e-mail:', logoErr);
+      console.error('Erro ao carregar logotipo para anexo de e-mail:', logoErr);
     }
 
     const finalAttachments = attachments ? [...attachments] : [];

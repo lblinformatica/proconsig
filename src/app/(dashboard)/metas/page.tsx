@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
 import {
@@ -10,6 +10,8 @@ import {
   FileSpreadsheet,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   X,
   CheckCircle2,
   AlertCircle,
@@ -23,12 +25,16 @@ import {
   Copy,
   Eye,
   UserCheck,
-  UserMinus
+  UserMinus,
+  Target,
+  RotateCcw,
+  Save
 } from 'lucide-react';
 
 import * as XLSX from 'xlsx';
 import { validateCPF, formatCPF } from '@/lib/cpf';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { getCampaignPeriod, calcularDiasUteisPeriodo } from '@/lib/campanha';
 
 const PAGE_SIZE = 50;
 
@@ -81,12 +87,53 @@ function parseNumericValue(val: any): number {
   return isNaN(parsed) ? 0 : parsed;
 }
 
+interface PainelVendedorRow {
+  vendedor: string;
+  objetivo: number;
+  vendas: number;
+}
+
 export default function MetasPage() {
   const [metas, setMetas] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [vendedoresMap, setVendedoresMap] = useState<Record<string, string>>({});
   const [vendedoresList, setVendedoresList] = useState<any[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const defaultPeriodo = useMemo(() => getCampaignPeriod(new Date()), []);
+  const [campanhaInicio, setCampanhaInicio] = useState<string>(() => getCampaignPeriod(new Date()).startYmd);
+  const [campanhaFim, setCampanhaFim] = useState<string>(() => getCampaignPeriod(new Date()).endYmd);
+  const diasUteisAuto = useMemo(
+    () => calcularDiasUteisPeriodo(defaultPeriodo.startYmd, defaultPeriodo.endYmd, true, new Date()),
+    [defaultPeriodo]
+  );
+  const [diasUteis, setDiasUteis] = useState<number>(() => {
+    const p = getCampaignPeriod(new Date());
+    return Math.max(calcularDiasUteisPeriodo(p.startYmd, p.endYmd, true, new Date()), 1);
+  });
+  const [savingCampanha, setSavingCampanha] = useState(false);
+  const [campanhaAlterada, setCampanhaAlterada] = useState(false);
+  const [painelExpanded, setPainelExpanded] = useState(true);
+  const [painelLoading, setPainelLoading] = useState(false);
+  const [painelRows, setPainelRows] = useState<PainelVendedorRow[]>([]);
+
+  useEffect(() => {
+    const checkAdmin = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user?.id) {
+        const { data: profile } = await supabase
+          .from('usuarios')
+          .select('nivel')
+          .eq('supabase_user_id', session.user.id)
+          .single();
+        if (profile?.nivel?.toLowerCase() === 'admin') {
+          setIsAdmin(true);
+        }
+      }
+    };
+    checkAdmin();
+  }, []);
 
   useEffect(() => {
     const fetchVendedores = async () => {
@@ -252,6 +299,186 @@ export default function MetasPage() {
     if (showHistoryModal) fetchHistory();
   }, [fetchMetas, showHistoryModal, fetchHistory]);
 
+  const fetchAllRows = async (table: string, selectCols: string) => {
+    let allRows: any[] = [];
+    let pageIdx = 0;
+    const batchSize = 1000;
+    let hasMore = true;
+
+    while (hasMore) {
+      const { data, error } = await supabase
+        .schema(DB_SCHEMA)
+        .from(table)
+        .select(selectCols)
+        .range(pageIdx * batchSize, (pageIdx + 1) * batchSize - 1);
+
+      if (error) throw error;
+
+      if (data && data.length > 0) {
+        allRows = [...allRows, ...data];
+        if (data.length < batchSize) hasMore = false;
+        else pageIdx++;
+      } else {
+        hasMore = false;
+      }
+    }
+    return allRows;
+  };
+
+  const fetchPainelMetas = useCallback(async () => {
+    if (!isAdmin) return;
+    setPainelLoading(true);
+    try {
+      const [allMetas, allVendas] = await Promise.all([
+        fetchAllRows('metas', 'operacao, vendedor, contrato'),
+        fetchAllRows('vendas', 'codigo_operacao, contrato, valor, status')
+      ]);
+
+      const vendasMap = new Map<string, any>();
+      allVendas.forEach((v: any) => {
+        if (!v.status || String(v.status).trim().toLowerCase() !== 'pago') return;
+        const codOp = v.codigo_operacao ? String(v.codigo_operacao).trim() : '';
+        const numContrato = v.contrato ? String(v.contrato).trim() : '';
+        if (codOp) vendasMap.set(codOp, v);
+        if (numContrato && !vendasMap.has(numContrato)) vendasMap.set(numContrato, v);
+      });
+
+      const resolveVendedorLabel = (rawVendedor: string) => {
+        if (!rawVendedor) return 'NÃO INFORMADO';
+        const clean = rawVendedor.trim().toUpperCase();
+        if (vendedoresMap[clean]) return vendedoresMap[clean];
+        const found = vendedoresList.find((v: any) => {
+          const formatted = `${v.codigo} - ${v.nome}`.trim().toUpperCase();
+          return (
+            formatted === clean ||
+            v.nome.trim().toUpperCase() === clean ||
+            v.codigo.trim().toUpperCase() === clean ||
+            clean.includes(v.nome.trim().toUpperCase())
+          );
+        });
+        return found ? `${found.codigo} - ${found.nome}` : rawVendedor.trim();
+      };
+
+      const map = new Map<string, PainelVendedorRow>();
+      allMetas.forEach((m: any) => {
+        const vendedorLabel = resolveVendedorLabel(m.vendedor || '');
+        const valorObjetivo = parseNumericValue(m.contrato);
+        const opKey = m.operacao ? String(m.operacao).trim() : '';
+        const vendaMatch = opKey ? vendasMap.get(opKey) : undefined;
+        const valorVenda = vendaMatch ? (parseNumericValue(vendaMatch.valor) || valorObjetivo) : 0;
+
+        if (!map.has(vendedorLabel)) {
+          map.set(vendedorLabel, {
+            vendedor: vendedorLabel,
+            objetivo: 0,
+            vendas: 0
+          });
+        }
+        const row = map.get(vendedorLabel)!;
+        row.objetivo += valorObjetivo;
+        row.vendas += valorVenda;
+      });
+
+      const rows = Array.from(map.values()).sort((a, b) => a.vendedor.localeCompare(b.vendedor, 'pt-BR'));
+      setPainelRows(rows);
+    } catch (err) {
+      console.error('Erro ao calcular resumo de metas por vendedor:', err);
+    } finally {
+      setPainelLoading(false);
+    }
+  }, [isAdmin, vendedoresList, vendedoresMap]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      fetchPainelMetas();
+      const loadCampanha = async () => {
+        const { data } = await supabase
+          .schema(DB_SCHEMA)
+          .from('campanha_metas')
+          .select('data_inicial, data_final, dias_uteis')
+          .eq('id', 1)
+          .maybeSingle();
+        if (data) {
+          if (data.data_inicial) setCampanhaInicio(data.data_inicial);
+          if (data.data_final) setCampanhaFim(data.data_final);
+          if (data.dias_uteis) setDiasUteis(Number(data.dias_uteis));
+          setCampanhaAlterada(false);
+        }
+      };
+      loadCampanha();
+    }
+  }, [isAdmin, fetchPainelMetas]);
+
+  const handleSaveCampanha = async () => {
+    if (!campanhaInicio || !campanhaFim) {
+      showAlert('Atenção', 'Informe a Data Inicial e a Data Final da campanha.', 'danger');
+      return;
+    }
+    setSavingCampanha(true);
+    try {
+      const { error } = await supabase
+        .schema(DB_SCHEMA)
+        .from('campanha_metas')
+        .upsert({
+          id: 1,
+          data_inicial: campanhaInicio,
+          data_final: campanhaFim,
+          dias_uteis: Math.max(diasUteis, 1),
+          updated_at: new Date().toISOString()
+        });
+      if (error) throw error;
+      setCampanhaAlterada(false);
+      showAlert('Sucesso', 'Dados da campanha gravados com sucesso!', 'success');
+    } catch (err: any) {
+      showAlert('Erro', 'Erro ao gravar dados da campanha: ' + (err.message || err), 'danger');
+    } finally {
+      setSavingCampanha(false);
+    }
+  };
+
+  const painelCalculado = useMemo(() => {
+    const divisor = Math.max(diasUteis || 1, 1);
+    const rows = painelRows.map(r => {
+      const restam = r.objetivo - r.vendas;
+      const atingido = r.objetivo > 0 ? (r.vendas / r.objetivo) * 100 : 0;
+      const objetivoDiario = restam > 0 ? restam / divisor : 0;
+      return {
+        ...r,
+        restam,
+        atingido,
+        objetivoDiario
+      };
+    });
+
+    const totalObjetivo = rows.reduce((acc, r) => acc + r.objetivo, 0);
+    const totalVendas = rows.reduce((acc, r) => acc + r.vendas, 0);
+    const totalRestam = totalObjetivo - totalVendas;
+    const percRestam = totalObjetivo > 0 ? (totalRestam / totalObjetivo) * 100 : 0;
+    const percAtingido = totalObjetivo > 0 ? (totalVendas / totalObjetivo) * 100 : 0;
+    const totalObjetivoDiario = rows.reduce((acc, r) => acc + r.objetivoDiario, 0);
+
+    const meta70 = totalObjetivo * 0.7;
+    const atingido70 = totalVendas;
+    const percAtingido70 = meta70 > 0 ? (atingido70 / meta70) * 100 : 0;
+    const restam70 = meta70 - totalVendas;
+    const percRestam70 = meta70 > 0 ? (restam70 / meta70) * 100 : 0;
+
+    return {
+      rows,
+      totalObjetivo,
+      totalVendas,
+      totalRestam,
+      percRestam,
+      percAtingido,
+      totalObjetivoDiario,
+      meta70,
+      atingido70,
+      percAtingido70,
+      restam70,
+      percRestam70
+    };
+  }, [painelRows, diasUteis]);
+
   const handleDeleteImport = async () => {
     if (!showConfirmDelete) return;
     const { nome_arquivo, data_importacao } = showConfirmDelete;
@@ -268,6 +495,7 @@ export default function MetasPage() {
     } else {
       fetchMetas();
       fetchHistory();
+      fetchPainelMetas();
       showAlert('Sucesso', 'Importação excluída com sucesso!', 'success');
     }
     setDeleting(null);
@@ -292,6 +520,7 @@ export default function MetasPage() {
         } else {
           setSelectedIds(new Set());
           fetchMetas();
+          fetchPainelMetas();
           showAlert('Sucesso', 'Registros excluídos com sucesso!', 'success');
         }
         setLoading(false);
@@ -328,6 +557,7 @@ export default function MetasPage() {
           showAlert('Erro', 'Erro ao excluir todos os registros: ' + error.message, 'danger');
         } else {
           fetchMetas();
+          fetchPainelMetas();
           showAlert('Sucesso', 'Todos os registros filtrados foram excluídos.', 'success');
         }
         setLoading(false);
@@ -369,32 +599,156 @@ export default function MetasPage() {
       }
     }
 
-    if (allData.length > 0) {
-      const exportData = allData.map(m => ({
-        'Operação': m.operacao,
-        'Vencimento': m.vencimento ? new Date(m.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : '',
-        'CPF/CNPJ': m.cpf,
-        'Nome': m.nome_cliente,
-        'Vendedor': m.vendedor,
-        'Contrato': m.contrato,
-        'Restam': m.restam,
-        'Coef': m.coef,
-        'Parcela': m.parcela_valor,
-        'Troco': m.troco,
-        'Data Pagamento': m.data_pagamento ? new Date(m.data_pagamento + 'T12:00:00').toLocaleDateString('pt-BR') : '',
-        'Código Cobrança': m.codigo_cobranca,
-        'Cód. Fundo': m.cod_fundo,
-        'Convênio': m.convenio,
-        'Saldo': m.saldo,
-        'Status Cliente': m.cliente_cadastrado ? 'Cadastrado' : 'Não Cadastrado',
-        'CPF Válido': m.cpf_valido ? 'Sim' : 'Não',
-        'Data Importação': new Date(m.data_importacao).toLocaleString('pt-BR')
-      }));
+    const hasAcompanhamento = isAdmin && painelCalculado.rows.length > 0;
 
-      const ws = XLSX.utils.json_to_sheet(exportData);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Metas');
-      XLSX.writeFile(wb, `metas_${new Date().toISOString().split('T')[0]}.xlsx`);
+    if (allData.length > 0 || hasAcompanhamento) {
+      const ExcelJS = (await import('exceljs')).default;
+      const workbook = new ExcelJS.Workbook();
+      const thinBorder = {
+        top: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } }
+      };
+      const applyRowBorders = (row: any) => {
+        row.eachCell({ includeEmpty: true }, (cell: any) => {
+          cell.border = thinBorder;
+        });
+      };
+
+      if (hasAcompanhamento) {
+        const formatDateBR = (ymd: string) => {
+          if (!ymd) return '-';
+          const [y, m, d] = ymd.split('-');
+          return `${d}/${m}/${y}`;
+        };
+
+        const wsAcomp = workbook.addWorksheet('Acompanhamento de Metas');
+        wsAcomp.columns = [
+          { width: 28 },
+          { width: 20 },
+          { width: 20 },
+          { width: 20 },
+          { width: 16 },
+          { width: 22 }
+        ];
+
+        const titleRow = wsAcomp.addRow(['Acompanhamento de Metas por Vendedor']);
+        titleRow.font = { bold: true, size: 13 };
+        titleRow.getCell(1).border = thinBorder;
+
+        const campRow = wsAcomp.addRow(['Campanha', `${formatDateBR(campanhaInicio)} a ${formatDateBR(campanhaFim)}`, 'Dias úteis restantes:', diasUteis]);
+        campRow.getCell(1).font = { bold: true };
+        campRow.getCell(3).font = { bold: true };
+        campRow.eachCell((cell) => { cell.border = thinBorder; });
+
+        wsAcomp.addRow([]);
+
+        const headerAcomp = wsAcomp.addRow(['Vendedor', 'Objetivo (R$)', 'Vendas (R$)', 'Restam (R$)', 'Atingido (%)', 'Objetivo Diário (R$)']);
+        headerAcomp.font = { bold: true };
+        headerAcomp.alignment = { vertical: 'middle', horizontal: 'center' };
+        applyRowBorders(headerAcomp);
+
+        painelCalculado.rows.forEach(r => {
+          const row = wsAcomp.addRow([
+            r.vendedor,
+            Number(r.objetivo.toFixed(2)),
+            Number(r.vendas.toFixed(2)),
+            Number(r.restam.toFixed(2)),
+            `${r.atingido.toFixed(2).replace('.', ',')}%`,
+            Number(r.objetivoDiario.toFixed(2))
+          ]);
+          row.getCell(2).numFmt = '#,##0.00';
+          row.getCell(3).numFmt = '#,##0.00';
+          row.getCell(4).numFmt = '#,##0.00';
+          row.getCell(5).alignment = { horizontal: 'center' };
+          row.getCell(6).numFmt = '#,##0.00';
+          applyRowBorders(row);
+        });
+
+        const totalAcomp = wsAcomp.addRow([
+          'TOTAL GERAL',
+          Number(painelCalculado.totalObjetivo.toFixed(2)),
+          Number(painelCalculado.totalVendas.toFixed(2)),
+          Number(painelCalculado.totalRestam.toFixed(2)),
+          `${painelCalculado.percAtingido.toFixed(2).replace('.', ',')}%`,
+          Number(painelCalculado.totalObjetivoDiario.toFixed(2))
+        ]);
+        totalAcomp.font = { bold: true };
+        totalAcomp.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+          if (colNumber === 2 || colNumber === 3 || colNumber === 4 || colNumber === 6) {
+            cell.numFmt = '#,##0.00';
+          } else if (colNumber === 5) {
+            cell.alignment = { horizontal: 'center' };
+          }
+        });
+        applyRowBorders(totalAcomp);
+
+        wsAcomp.addRow([]);
+        const resHeader = wsAcomp.addRow(['Resumo da Campanha', 'Valor (R$)', 'Percentual (%)']);
+        resHeader.font = { bold: true };
+        resHeader.eachCell((cell) => { cell.border = thinBorder; });
+
+        const resumoItems = [
+          ['Restam (Meta 100%)', Number(painelCalculado.totalRestam.toFixed(2)), `${painelCalculado.percRestam.toFixed(2).replace('.', ',')}%`],
+          ['Meta 70%', Number(painelCalculado.meta70.toFixed(2)), '70,00%'],
+          ['Atingido 70%', Number(painelCalculado.atingido70.toFixed(2)), `${painelCalculado.percAtingido70.toFixed(2).replace('.', ',')}%`],
+          ['Restam 70%', Number(painelCalculado.restam70.toFixed(2)), `${painelCalculado.percRestam70.toFixed(2).replace('.', ',')}%`]
+        ];
+        resumoItems.forEach(item => {
+          const rRow = wsAcomp.addRow(item);
+          rRow.getCell(1).font = { bold: true };
+          rRow.getCell(2).numFmt = '#,##0.00';
+          rRow.getCell(3).alignment = { horizontal: 'center' };
+          rRow.eachCell((cell) => { cell.border = thinBorder; });
+        });
+      }
+
+      if (allData.length > 0) {
+        const exportData = allData.map(m => ({
+          'Operação': m.operacao,
+          'Vencimento': m.vencimento ? new Date(m.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : '',
+          'CPF/CNPJ': m.cpf,
+          'Nome': m.nome_cliente,
+          'Vendedor': m.vendedor,
+          'Contrato': m.contrato,
+          'Restam': m.restam,
+          'Coef': m.coef,
+          'Parcela': m.parcela_valor,
+          'Troco': m.troco,
+          'Data Pagamento': m.data_pagamento ? new Date(m.data_pagamento + 'T12:00:00').toLocaleDateString('pt-BR') : '',
+          'Código Cobrança': m.codigo_cobranca,
+          'Cód. Fundo': m.cod_fundo,
+          'Convênio': m.convenio,
+          'Saldo': m.saldo,
+          'Status Cliente': m.cliente_cadastrado ? 'Cadastrado' : 'Não Cadastrado',
+          'CPF Válido': m.cpf_valido ? 'Sim' : 'Não',
+          'Data Importação': new Date(m.data_importacao).toLocaleString('pt-BR')
+        }));
+
+        const ws = workbook.addWorksheet('Metas');
+        const headers = Object.keys(exportData[0]);
+        ws.columns = headers.map(h => ({ header: h, key: h, width: Math.max(h.length + 4, 15) }));
+        const headerRow = ws.getRow(1);
+        headerRow.font = { bold: true };
+        headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+        applyRowBorders(headerRow);
+
+        exportData.forEach(rowData => {
+          const added = ws.addRow(rowData);
+          applyRowBorders(added);
+        });
+      }
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `metas_${new Date().toISOString().split('T')[0]}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
     } else {
       showAlert('Aviso', 'Nenhum dado encontrado para os filtros selecionados.', 'primary');
     }
@@ -560,6 +914,7 @@ export default function MetasPage() {
         showAlert('Importação Concluída', alertMessage, 'success');
         setPage(0);
         fetchMetas();
+        fetchPainelMetas();
       } catch (err: any) {
         console.error('Erro ao processar arquivo de metas:', err);
         showAlert('Erro', 'Erro ao processar o arquivo: ' + err.message, 'danger');
@@ -606,6 +961,255 @@ export default function MetasPage() {
             </button>
           </div>
         </div>
+
+        {/* Quadro Campanha (Apenas Admin) */}
+        {isAdmin && (
+          <div className="card animate-fade-in" style={{ marginBottom: '1rem', padding: '1rem 1.25rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Calendar size={18} style={{ color: 'var(--color-primary)' }} />
+                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700 }}>Campanha</h3>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                    Data Inicial:
+                  </label>
+                  <input
+                    type="date"
+                    value={campanhaInicio}
+                    onChange={e => {
+                      const nextStart = e.target.value;
+                      setCampanhaInicio(nextStart);
+                      setDiasUteis(Math.max(calcularDiasUteisPeriodo(nextStart, campanhaFim, false), 1));
+                      setCampanhaAlterada(true);
+                    }}
+                    style={{ padding: '0.35rem 0.5rem', fontSize: '0.82rem', borderRadius: '6px', border: '1px solid var(--color-border)' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                    Data Final:
+                  </label>
+                  <input
+                    type="date"
+                    value={campanhaFim}
+                    onChange={e => {
+                      const nextEnd = e.target.value;
+                      setCampanhaFim(nextEnd);
+                      setDiasUteis(Math.max(calcularDiasUteisPeriodo(campanhaInicio, nextEnd, false), 1));
+                      setCampanhaAlterada(true);
+                    }}
+                    style={{ padding: '0.35rem 0.5rem', fontSize: '0.82rem', borderRadius: '6px', border: '1px solid var(--color-border)' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                    Dias úteis restantes:
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={diasUteis}
+                    onChange={e => {
+                      const val = parseInt(e.target.value, 10);
+                      setDiasUteis(isNaN(val) || val < 1 ? 1 : val);
+                      setCampanhaAlterada(true);
+                    }}
+                    style={{ width: '68px', padding: '0.35rem 0.5rem', textAlign: 'center', fontWeight: 700, borderRadius: '6px', border: '1px solid var(--color-border)' }}
+                  />
+                </div>
+
+                {(diasUteis !== Math.max(diasUteisAuto, 1) || campanhaInicio !== defaultPeriodo.startYmd || campanhaFim !== defaultPeriodo.endYmd) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCampanhaInicio(defaultPeriodo.startYmd);
+                      setCampanhaFim(defaultPeriodo.endYmd);
+                      setDiasUteis(Math.max(diasUteisAuto, 1));
+                      setCampanhaAlterada(true);
+                    }}
+                    className="btn btn-secondary"
+                    style={{ padding: '0.35rem 0.65rem', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', whiteSpace: 'nowrap' }}
+                    title={`Restaurar período automático (7º dia útil: ${defaultPeriodo.startYmd} a ${defaultPeriodo.endYmd})`}
+                  >
+                    <RotateCcw size={13} /> Auto ({diasUteisAuto})
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleSaveCampanha}
+                  disabled={savingCampanha}
+                  className={campanhaAlterada ? 'btn btn-primary' : 'btn btn-secondary'}
+                  style={{ padding: '0.35rem 0.85rem', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', whiteSpace: 'nowrap' }}
+                >
+                  <Save size={14} /> {savingCampanha ? 'Gravando...' : 'Gravar'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Painel de Metas por Vendedor (Apenas Admin) */}
+        {isAdmin && (
+          <div className="card animate-fade-in" style={{ marginBottom: '1.5rem', padding: '1.25rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+              <div
+                onClick={() => setPainelExpanded(p => !p)}
+                style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', userSelect: 'none' }}
+              >
+                <Target size={20} style={{ color: 'var(--color-primary)' }} />
+                <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>
+                  Acompanhamento de Metas por Vendedor
+                </h2>
+                {painelExpanded ? <ChevronUp size={18} color="var(--color-text-muted)" /> : <ChevronDown size={18} color="var(--color-text-muted)" />}
+              </div>
+            </div>
+
+            {painelExpanded && (
+              <div style={{ marginTop: '1rem' }}>
+                {painelLoading ? (
+                  <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--color-text-muted)', fontSize: '0.9rem' }}>
+                    Calculando metas por vendedor...
+                  </div>
+                ) : painelCalculado.rows.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--color-text-muted)', fontSize: '0.9rem' }}>
+                    Nenhum contrato de meta encontrado para calcular o resumo.
+                  </div>
+                ) : (
+                  <>
+                    <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                      <table className="table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
+                        <thead>
+                          <tr>
+                            <th style={{ textAlign: 'left' }}>Vendedor</th>
+                            <th style={{ textAlign: 'right' }}>Objetivo</th>
+                            <th style={{ textAlign: 'right' }}>Vendas</th>
+                            <th style={{ textAlign: 'right' }}>Restam</th>
+                            <th style={{ textAlign: 'center', width: '160px' }}>Atingido</th>
+                            <th style={{ textAlign: 'right' }}>Objetivo Diário</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {painelCalculado.rows.map(r => (
+                            <tr key={r.vendedor}>
+                              <td style={{ fontWeight: 600 }}>{r.vendedor}</td>
+                              <td style={{ textAlign: 'right' }}>
+                                {r.objetivo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                              </td>
+                              <td style={{ textAlign: 'right', color: 'var(--color-success)', fontWeight: 600 }}>
+                                {r.vendas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                              </td>
+                              <td style={{ textAlign: 'right', color: r.restam > 0 ? 'var(--color-danger)' : 'var(--color-success)', fontWeight: 600 }}>
+                                {r.restam.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                              </td>
+                              <td style={{ textAlign: 'center' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', justifyContent: 'center' }}>
+                                  <div style={{ flex: 1, height: '7px', backgroundColor: 'var(--color-bg-body)', borderRadius: '4px', overflow: 'hidden', minWidth: '60px' }}>
+                                    <div
+                                      style={{
+                                        height: '100%',
+                                        width: `${Math.min(Math.max(r.atingido, 0), 100)}%`,
+                                        backgroundColor: r.atingido >= 100 ? 'var(--color-success)' : r.atingido >= 70 ? '#3b82f6' : 'var(--color-primary)',
+                                        borderRadius: '4px'
+                                      }}
+                                    />
+                                  </div>
+                                  <span style={{ fontWeight: 700, minWidth: '52px', textAlign: 'right' }}>
+                                    {r.atingido.toFixed(2).replace('.', ',')}%
+                                  </span>
+                                </div>
+                              </td>
+                              <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                                {r.objetivoDiario.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr style={{ backgroundColor: 'var(--color-bg-surface-hover)', fontWeight: 700, borderTop: '2px solid var(--color-border)' }}>
+                            <td>TOTAL GERAL</td>
+                            <td style={{ textAlign: 'right' }}>
+                              {painelCalculado.totalObjetivo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                            </td>
+                            <td style={{ textAlign: 'right', color: 'var(--color-success)' }}>
+                              {painelCalculado.totalVendas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                            </td>
+                            <td style={{ textAlign: 'right', color: 'var(--color-danger)' }}>
+                              {painelCalculado.totalRestam.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              {painelCalculado.percAtingido.toFixed(2).replace('.', ',')}%
+                            </td>
+                            <td style={{ textAlign: 'right', color: 'var(--color-primary)' }}>
+                              {painelCalculado.totalObjetivoDiario.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+
+                    {/* Resumo Geral + Resumo 70% */}
+                    <div style={{ marginTop: '1rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.75rem' }}>
+                      <div style={{ padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg-body)' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>Restam (Meta 100%)</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: '0.25rem' }}>
+                          <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--color-danger)' }}>
+                            {painelCalculado.totalRestam.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                          </span>
+                          <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-text-muted)' }}>
+                            {painelCalculado.percRestam.toFixed(2).replace('.', ',')}%
+                          </span>
+                        </div>
+                      </div>
+
+                      <div style={{ padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg-body)' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>Meta 70%</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: '0.25rem' }}>
+                          <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--color-primary)' }}>
+                            {painelCalculado.meta70.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                          </span>
+                          <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-text-muted)' }}>
+                            70% do Objetivo
+                          </span>
+                        </div>
+                      </div>
+
+                      <div style={{ padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg-body)' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>Atingido 70%</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: '0.25rem' }}>
+                          <span style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--color-success)' }}>
+                            {painelCalculado.atingido70.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                          </span>
+                          <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-success)' }}>
+                            {painelCalculado.percAtingido70.toFixed(2).replace('.', ',')}%
+                          </span>
+                        </div>
+                      </div>
+
+                      <div style={{ padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg-body)' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>Restam 70%</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: '0.25rem' }}>
+                          <span style={{ fontSize: '1.05rem', fontWeight: 700, color: painelCalculado.restam70 > 0 ? 'var(--color-warning, #ea8508)' : 'var(--color-success)' }}>
+                            {painelCalculado.restam70.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                          </span>
+                          <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-text-muted)' }}>
+                            {painelCalculado.percRestam70.toFixed(2).replace('.', ',')}%
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Filters */}
         <div className="card" style={{ marginBottom: '2rem' }}>

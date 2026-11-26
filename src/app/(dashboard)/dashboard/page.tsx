@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
+import { formatGrupoLabel } from '@/lib/formatters';
+import { getCampaignPeriod, calcularDiasUteisPeriodo } from '@/lib/campanha';
 import { FileText, Clock, CheckCircle, Users, TrendingUp, ShieldCheck, Database, History, ChevronRight, BarChart3, AlertCircle, Info, Target } from 'lucide-react';
 
 interface Venda {
@@ -40,12 +42,7 @@ export default function DashboardPage() {
   const [totalSalesMonth, setTotalSalesMonth] = useState(0);
 
   // Filtros conforme imagem
-  const [dataInicio, setDataInicio] = useState(() => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    return `${y}-${m}-01`;
-  });
+  const [dataInicio, setDataInicio] = useState(() => getCampaignPeriod(new Date()).startYmd);
   const [dataFim, setDataFim] = useState(() => {
     const now = new Date();
     const y = now.getFullYear();
@@ -86,7 +83,7 @@ export default function DashboardPage() {
       let salesQuery = supabase
         .schema(DB_SCHEMA)
         .from('vendas')
-        .select('id, cpf, operacao, valor, status, created_at, corretor, clientes(nome), usuarios!created_by(nome)')
+        .select('id, cpf, operacao, codigo_operacao, contrato, valor, status, created_at, corretor, clientes(nome), usuarios!created_by(nome)')
         .order('created_at', { ascending: false });
 
       if (startIso) salesQuery = salesQuery.gte('created_at', startIso);
@@ -109,13 +106,81 @@ export default function DashboardPage() {
         opsQuery = opsQuery.ilike('vendedor', `${activeSeller}%`);
       }
 
-      // 4. Clientes & Histórico
-      const [salesRes, opsRes, historyRes, clientsRes] = await Promise.all([
+      // 4. Clientes, Histórico, Metas e Campanha
+      const fetchAllRows = async (table: string, selectCols: string) => {
+        let allRows: any[] = [];
+        let pageIdx = 0;
+        const batchSize = 1000;
+        let hasMore = true;
+        while (hasMore) {
+          const { data, error } = await supabase
+            .schema(DB_SCHEMA)
+            .from(table)
+            .select(selectCols)
+            .range(pageIdx * batchSize, (pageIdx + 1) * batchSize - 1);
+          if (error) throw error;
+          if (data && data.length > 0) {
+            allRows = [...allRows, ...data];
+            if (data.length < batchSize) hasMore = false;
+            else pageIdx++;
+          } else {
+            hasMore = false;
+          }
+        }
+        return allRows;
+      };
+
+      const [salesRes, opsRes, historyRes, clientsRes, campanhaRes, allMetasRows, allVendasBaixaRows] = await Promise.all([
         salesQuery,
         opsQuery,
         supabase.rpc('get_import_history').limit(5),
-        supabase.schema(DB_SCHEMA).from('clientes').select('id', { count: 'exact', head: true })
+        supabase.schema(DB_SCHEMA).from('clientes').select('id', { count: 'exact', head: true }),
+        supabase.schema(DB_SCHEMA).from('campanha_metas').select('dias_uteis').eq('id', 1).maybeSingle(),
+        fetchAllRows('metas', 'operacao, vendedor, contrato'),
+        fetchAllRows('vendas', 'codigo_operacao, contrato, valor, status')
       ]);
+
+      const defaultPeriodo = getCampaignPeriod(new Date());
+      const diasUteisCampanha = campanhaRes.data?.dias_uteis
+        ? Math.max(Number(campanhaRes.data.dias_uteis), 1)
+        : Math.max(calcularDiasUteisPeriodo(defaultPeriodo.startYmd, defaultPeriodo.endYmd, true, new Date()), 1);
+
+      const vendasBaixaMap = new Map<string, any>();
+      allVendasBaixaRows.forEach((v: any) => {
+        if (!v.status || String(v.status).trim().toLowerCase() !== 'pago') return;
+        const codOp = v.codigo_operacao ? String(v.codigo_operacao).trim() : '';
+        const numContrato = v.contrato ? String(v.contrato).trim() : '';
+        if (codOp) vendasBaixaMap.set(codOp, v);
+        if (numContrato && !vendasBaixaMap.has(numContrato)) vendasBaixaMap.set(numContrato, v);
+      });
+
+      const metasCalcBySellerCode = new Map<string, { objetivo: number; vendas: number }>();
+      allMetasRows.forEach((m: any) => {
+        const rawVend = (m.vendedor || '').trim().toUpperCase();
+        if (!rawVend) return;
+        const matchedSeller = sellers.find((s: any) => {
+          const formatted = `${s.codigo} - ${s.nome}`.trim().toUpperCase();
+          return (
+            formatted === rawVend ||
+            s.nome.trim().toUpperCase() === rawVend ||
+            s.codigo.trim().toUpperCase() === rawVend ||
+            rawVend.includes(s.nome.trim().toUpperCase())
+          );
+        });
+        if (!matchedSeller) return;
+        const codeKey = matchedSeller.codigo.trim().toUpperCase();
+        const valorObjetivo = Number(m.contrato) || 0;
+        const opKey = m.operacao ? String(m.operacao).trim() : '';
+        const vendaMatch = opKey ? vendasBaixaMap.get(opKey) : undefined;
+        const valorVenda = vendaMatch ? (Number(vendaMatch.valor) || valorObjetivo) : 0;
+
+        if (!metasCalcBySellerCode.has(codeKey)) {
+          metasCalcBySellerCode.set(codeKey, { objetivo: 0, vendas: 0 });
+        }
+        const entry = metasCalcBySellerCode.get(codeKey)!;
+        entry.objetivo += valorObjetivo;
+        entry.vendas += valorVenda;
+      });
 
       const sales = salesRes.data || [];
       let ops = opsRes.data || [];
@@ -177,13 +242,21 @@ export default function DashboardPage() {
       const computedProd = sellers
         .filter(seller => !activeSeller || seller.codigo.toUpperCase() === activeSeller.toUpperCase())
         .map(seller => {
-          const sSales = sales.filter(s => {
+          const sSalesAll = sales.filter(s => {
             if (!s.corretor) return false;
             return s.corretor.split('-')[0].trim().toUpperCase() === seller.codigo.toUpperCase();
           });
-          const totalVendido = sSales.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+          const sSalesPagasComContrato = sSalesAll.filter(s => {
+            const isPago = s.status && String(s.status).trim().toLowerCase() === 'pago';
+            const hasContrato = Boolean(
+              (s.contrato && String(s.contrato).trim() !== '') ||
+              (s.codigo_operacao && String(s.codigo_operacao).trim() !== '')
+            );
+            return isPago && hasContrato;
+          });
+          const totalVendido = sSalesPagasComContrato.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
 
-          const todaySales = sSales.filter(s => {
+          const todaySales = sSalesPagasComContrato.filter(s => {
             return new Date(s.created_at).toLocaleDateString('pt-BR') === todayDateString;
           });
           const totalVendidoHoje = todaySales.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
@@ -194,11 +267,17 @@ export default function DashboardPage() {
           });
           const totalOperacoes = sOps.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
 
+          const metasStats = metasCalcBySellerCode.get(seller.codigo.trim().toUpperCase()) || { objetivo: 0, vendas: 0 };
+          const metaCalculada = metasStats.objetivo;
+          const restamMetas = metasStats.objetivo - metasStats.vendas;
+          const metaDiariaCalculada = restamMetas > 0 ? restamMetas / diasUteisCampanha : 0;
+
           const metaCadastrada = seller.meta || 0;
-          const meta = metaCadastrada > 0 ? metaCadastrada : totalOperacoes;
+          const meta = metaCadastrada > 0 ? metaCadastrada : metaCalculada;
           const atingidoPercent = meta > 0 ? (totalVendido / meta) * 100 : 0;
           const totalPercent = totalVendasValor > 0 ? (totalVendido / totalVendasValor) * 100 : 0;
-          const metaDiaria = seller.meta_diaria || 0;
+          const metaDiariaCadastrada = seller.meta_diaria || 0;
+          const metaDiaria = metaDiariaCadastrada > 0 ? metaDiariaCadastrada : metaDiariaCalculada;
           const atingidoDiarioPercent = metaDiaria > 0 ? (totalVendidoHoje / metaDiaria) * 100 : 0;
 
           return {
@@ -246,11 +325,24 @@ export default function DashboardPage() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
-      const { data: profile } = await supabase
-        .from('usuarios')
-        .select('nivel, id, conta, nome, vendedor_vinculado')
-        .eq('supabase_user_id', session.user.id)
-        .single();
+      const [{ data: profile }, { data: campData }] = await Promise.all([
+        supabase
+          .from('usuarios')
+          .select('nivel, id, conta, nome, vendedor_vinculado')
+          .eq('supabase_user_id', session.user.id)
+          .single(),
+        supabase
+          .schema(DB_SCHEMA)
+          .from('campanha_metas')
+          .select('data_inicial')
+          .eq('id', 1)
+          .maybeSingle()
+      ]);
+
+      const initialStart = campData?.data_inicial || dataInicio;
+      if (campData?.data_inicial) {
+        setDataInicio(campData.data_inicial);
+      }
 
       const userNivel = profile?.nivel ?? '';
       const uid = profile?.id ?? null;
@@ -270,7 +362,7 @@ export default function DashboardPage() {
         setSelectedVendedor(uVendedorVinculado);
       }
 
-      await fetchDashboardData(dataInicio, dataFim, initialSeller, userNivel, uVendedorVinculado, uConta, uNome);
+      await fetchDashboardData(initialStart, dataFim, initialSeller, userNivel, uVendedorVinculado, uConta, uNome);
     };
 
     fetchAll();
@@ -565,7 +657,7 @@ export default function DashboardPage() {
         {/* Produção por Vendedor */}
         <div className="card">
           <h3 style={{ fontSize: '1.1rem', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Target size={18} color="var(--color-primary)" /> Produção por Vendedor
+            <Target size={18} color="var(--color-primary)" /> Produção por Vendedor (REFIN)
           </h3>
           <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
             Acompanhamento de vendas, metas e operações importadas do período selecionado.
@@ -692,7 +784,7 @@ export default function DashboardPage() {
               return (
                 <div key={idx}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
-                    <span style={{ fontWeight: 600 }}>Grupo {item.grupo}</span>
+                    <span style={{ fontWeight: 600 }}>{formatGrupoLabel(item.grupo)}</span>
                     <span style={{ color: 'var(--color-text-muted)' }}>{item.count} registros ({percent.toFixed(1)}%)</span>
                   </div>
                   <div style={{ height: '8px', backgroundColor: 'var(--color-bg-body)', borderRadius: '4px', overflow: 'hidden' }}>

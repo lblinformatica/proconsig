@@ -62,6 +62,7 @@ export default function RelatorioVendedorPage() {
   const [exporting, setExporting] = useState(false);
   const [contratos, setContratos] = useState<ContratoConfronto[]>([]);
   const [vendedores, setVendedores] = useState<any[]>([]);
+  const [userNivel, setUserNivel] = useState<string>('operacional');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Filters
@@ -142,6 +143,7 @@ export default function RelatorioVendedorPage() {
 
         if (profile) {
           userNivel = profile.nivel || 'operacional';
+          setUserNivel(userNivel);
           userVendedorVinculado = profile.vendedor_vinculado || '';
           userConta = profile.conta || '';
           userNome = profile.nome || '';
@@ -430,36 +432,53 @@ export default function RelatorioVendedorPage() {
       const ExcelJS = (await import('exceljs')).default;
       const workbook = new ExcelJS.Workbook();
 
-      // ABA 1: Resumo por Vendedor
-      const wsResumo = workbook.addWorksheet('Resumo por Vendedor');
-      wsResumo.columns = [
-        { header: 'Vendedor', key: 'vendedor', width: 28 },
-        { header: 'Total de Contratos', key: 'total', width: 20 },
-        { header: 'Já Vendidos', key: 'vendidos', width: 16 },
-        { header: 'Falta Vender (Pendentes)', key: 'pendentes', width: 24 },
-        { header: '% Atingido', key: 'perc', width: 15 },
-        { header: 'Saldo Parcelas Pendentes (R$)', key: 'saldo_pendente', width: 28 }
-      ];
+      const thinBorder = {
+        top: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } }
+      };
 
-      const headerResumo = wsResumo.getRow(1);
-      headerResumo.font = { bold: true };
-      headerResumo.alignment = { vertical: 'middle', horizontal: 'center' };
-
-      resumoPorVendedor.forEach(r => {
-        const row = wsResumo.addRow({
-          vendedor: r.vendedor,
-          total: r.total_contratos,
-          vendidos: r.vendidos,
-          pendentes: r.pendentes,
-          perc: `${r.perc_concluido.toFixed(1).replace('.', ',')}%`,
-          saldo_pendente: r.valor_pendente
+      const applyRowBorders = (row: any) => {
+        row.eachCell({ includeEmpty: true }, (cell: any) => {
+          cell.border = thinBorder;
         });
-        row.getCell(2).alignment = { horizontal: 'center' };
-        row.getCell(3).alignment = { horizontal: 'center' };
-        row.getCell(4).alignment = { horizontal: 'center' };
-        row.getCell(5).alignment = { horizontal: 'center' };
-        row.getCell(6).numFmt = '#,##0.00';
-      });
+      };
+
+      // ABA 1: Resumo por Vendedor (somente para nível Admin)
+      if (userNivel.toLowerCase() === 'admin') {
+        const wsResumo = workbook.addWorksheet('Resumo por Vendedor');
+        wsResumo.columns = [
+          { header: 'Vendedor', key: 'vendedor', width: 28 },
+          { header: 'Total de Contratos', key: 'total', width: 20 },
+          { header: 'Já Vendidos', key: 'vendidos', width: 16 },
+          { header: 'Falta Vender (Pendentes)', key: 'pendentes', width: 24 },
+          { header: '% Atingido', key: 'perc', width: 15 },
+          { header: 'Saldo Parcelas Pendentes (R$)', key: 'saldo_pendente', width: 28 }
+        ];
+
+        const headerResumo = wsResumo.getRow(1);
+        headerResumo.font = { bold: true };
+        headerResumo.alignment = { vertical: 'middle', horizontal: 'center' };
+        applyRowBorders(headerResumo);
+
+        resumoPorVendedor.forEach(r => {
+          const row = wsResumo.addRow({
+            vendedor: r.vendedor,
+            total: r.total_contratos,
+            vendidos: r.vendidos,
+            pendentes: r.pendentes,
+            perc: `${r.perc_concluido.toFixed(1).replace('.', ',')}%`,
+            saldo_pendente: r.valor_pendente
+          });
+          row.getCell(2).alignment = { horizontal: 'center' };
+          row.getCell(3).alignment = { horizontal: 'center' };
+          row.getCell(4).alignment = { horizontal: 'center' };
+          row.getCell(5).alignment = { horizontal: 'center' };
+          row.getCell(6).numFmt = '#,##0.00';
+          applyRowBorders(row);
+        });
+      }
 
       // ABA 2: Contratos Detalhados (Confronto)
       const abaTitulo =
@@ -489,8 +508,13 @@ export default function RelatorioVendedorPage() {
       const headerDet = wsDetalhe.getRow(1);
       headerDet.font = { bold: true };
       headerDet.alignment = { vertical: 'middle', horizontal: 'center' };
+      applyRowBorders(headerDet);
 
-      contratosExibidos.forEach(c => {
+      const contratosOrdenados = [...contratosExibidos].sort((a, b) =>
+        (a.nome_cliente || '').localeCompare(b.nome_cliente || '', 'pt-BR')
+      );
+
+      contratosOrdenados.forEach(c => {
         const row = wsDetalhe.addRow({
           situacao: c.vendido ? 'VENDIDO' : 'FALTA VENDER',
           vendedor: c.vendedor_formatado,
@@ -517,7 +541,41 @@ export default function RelatorioVendedorPage() {
         row.getCell(11).alignment = { horizontal: 'center' };
         row.getCell(12).alignment = { horizontal: 'center' };
         row.getCell(13).alignment = { horizontal: 'center' };
+        applyRowBorders(row);
       });
+
+      // Linha de somatória dos contratos
+      const lastDataRow = wsDetalhe.rowCount;
+      const totalRow = wsDetalhe.addRow({
+        situacao: 'TOTAL',
+        vendedor: '',
+        operacao: `${contratosOrdenados.length} contrato(s)`,
+        cpf: '',
+        nome_cliente: '',
+        convenio: '',
+        valor_contrato: lastDataRow >= 2 ? { formula: `SUM(G2:G${lastDataRow})` } : 0,
+        parcela_valor: lastDataRow >= 2 ? { formula: `SUM(H2:H${lastDataRow})` } : 0,
+        qtd_parcelas: lastDataRow >= 2 ? { formula: `SUM(I2:I${lastDataRow})` } : 0,
+        soma_parcelas: lastDataRow >= 2 ? { formula: `SUM(J2:J${lastDataRow})` } : 0,
+        venda_id: '',
+        data_venda: '',
+        status_venda: ''
+      });
+      totalRow.font = { bold: true };
+      totalRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FFF1F5F9' }
+        };
+        if (colNumber === 1 || colNumber === 3 || colNumber === 9) {
+          cell.alignment = { horizontal: 'center' };
+        }
+        if (colNumber === 7 || colNumber === 8 || colNumber === 10) {
+          cell.numFmt = '#,##0.00';
+        }
+      });
+      applyRowBorders(totalRow);
 
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {

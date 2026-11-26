@@ -1,6 +1,8 @@
 'use server';
 
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { sendEmail } from '@/lib/email';
+import { wrapEmailTemplate } from '@/lib/emailTemplate';
 import nodemailer from 'nodemailer';
 
 function createTransporter() {
@@ -20,11 +22,15 @@ function createTransporter() {
 }
 
 async function sendMail(options: { to: string | string[]; subject: string; html: string }) {
+  if (process.env.RESEND_API_KEY) {
+    await sendEmail({ to: options.to, subject: options.subject, html: options.html });
+    return;
+  }
   const transporter = createTransporter();
   if (!transporter) return;
   try {
     await transporter.sendMail({
-      from: process.env.SMTP_FROM ?? 'ProConsig <noreply@proconsig.com.br>',
+      from: process.env.SMTP_FROM ?? 'Central Pagamentos <noreply@centralpagamentos.com.br>',
       to: Array.isArray(options.to) ? options.to.join(',') : options.to,
       subject: options.subject,
       html: options.html
@@ -66,19 +72,19 @@ export async function createSolicitacao(data: {
     if (adminEmails.length > 0) {
       await sendMail({
         to: adminEmails,
-        subject: `Solicitação de ${data.tipo === 'exclusao' ? 'Exclusão' : 'Alteração'} de Venda — ProConsig`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 24px; background: #f9fafb; border-radius: 8px;">
-            <h2 style="color: #4f46e5; margin-bottom: 16px;">Nova Solicitação de Venda</h2>
-            <table style="width:100%; border-collapse: collapse;">
-              <tr><td style="padding: 8px; font-weight:bold;">Operador:</td><td style="padding:8px;">${data.solicitante_nome}</td></tr>
-              <tr style="background:#fff;"><td style="padding: 8px; font-weight:bold;">ID da Venda:</td><td style="padding:8px;font-family:monospace;">${data.venda_id}</td></tr>
-              <tr><td style="padding: 8px; font-weight:bold;">Tipo:</td><td style="padding:8px;">${data.tipo.toUpperCase()}</td></tr>
-              <tr style="background:#fff;"><td style="padding: 8px; font-weight:bold;">Motivo:</td><td style="padding:8px;">${data.motivo}</td></tr>
+        subject: `Solicitação de ${data.tipo === 'exclusao' ? 'Exclusão' : 'Alteração'} de Venda — Central Pagamentos`,
+        html: wrapEmailTemplate(`
+          <h2 style="color: #192e69; margin-top: 0; margin-bottom: 16px; font-size: 18px;">Nova Solicitação de Venda</h2>
+          <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #ea8508; border-radius: 8px; padding: 16px; margin: 16px 0;">
+            <table style="width:100%; border-collapse: collapse; font-size: 14px;">
+              <tr><td style="padding: 6px 0; color: #64748b;">Operador:</td><td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">${data.solicitante_nome}</td></tr>
+              <tr><td style="padding: 6px 0; color: #64748b;">ID da Venda:</td><td style="padding: 6px 0; font-family: monospace; font-weight: 600; text-align: right; color: #0f172a;">${data.venda_id}</td></tr>
+              <tr><td style="padding: 6px 0; color: #64748b;">Tipo:</td><td style="padding: 6px 0; font-weight: 600; text-align: right; color: #ea8508;">${data.tipo.toUpperCase()}</td></tr>
+              <tr><td style="padding: 6px 0; color: #64748b;">Motivo:</td><td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">${data.motivo}</td></tr>
             </table>
-            <p style="margin-top:24px;color:#6b7280;">Acesse o painel administrativo para processar esta solicitação.</p>
           </div>
-        `
+          <p style="margin-top: 20px; margin-bottom: 0; font-size: 14px; color: #64748b;">Acesse o painel administrativo para processar esta solicitação.</p>
+        `)
       });
     }
 
@@ -141,17 +147,15 @@ export async function adminResolveSolicitacao(
     if (solicitante?.email) {
       await sendMail({
         to: solicitante.email,
-        subject: `Sua solicitação de ${sol.tipo} foi ${decision} — ProConsig`,
-        html: `
-          <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 24px; background: #f9fafb; border-radius: 8px;">
-            <h2 style="color: ${decision === 'aprovada' ? '#16a34a' : '#dc2626'}; margin-bottom: 16px;">
-              Notificação de Decisão Administrativa
-            </h2>
-            <p>Olá <strong>${solicitante.nome}</strong>,</p>
-            <p>${mensagem}</p>
-            <p style="margin-top:24px;color:#6b7280;">Acesse o sistema para verificar os detalhes.</p>
-          </div>
-        `
+        subject: `Sua solicitação de ${sol.tipo} foi ${decision} — Central Pagamentos`,
+        html: wrapEmailTemplate(`
+          <h2 style="color: ${decision === 'aprovada' ? '#16a34a' : '#dc2626'}; margin-top: 0; margin-bottom: 16px; font-size: 18px;">
+            Notificação de Decisão Administrativa
+          </h2>
+          <p style="font-size: 15px;">Olá <strong>${solicitante.nome}</strong>,</p>
+          <p style="font-size: 15px;">${mensagem}</p>
+          <p style="margin-top: 20px; margin-bottom: 0; font-size: 14px; color: #64748b;">Acesse o sistema para verificar os detalhes.</p>
+        `)
       });
     }
 

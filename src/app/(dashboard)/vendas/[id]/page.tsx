@@ -3,9 +3,10 @@
 import { useEffect, useState, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { ArrowLeft, Edit2, User, Landmark, Wallet, Calculator, Info, FileText, Calendar, Building } from 'lucide-react';
 import { formatCPF, formatAgencia } from '@/lib/cpf';
+import { formatGrupoLabel } from '@/lib/formatters';
 
 export default function VendaDetails(props: { params: Promise<{ id: string }> }) {
   const params = use(props.params);
@@ -122,9 +123,6 @@ export default function VendaDetails(props: { params: Promise<{ id: string }> })
       {/* Navigation & Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
-          <Link href="/vendas" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: 'var(--color-text-muted)', textDecoration: 'none', marginBottom: '0.75rem', fontSize: '0.875rem' }}>
-            <ArrowLeft size={16} /> Voltar para lista de vendas
-          </Link>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
             <h1 style={{ margin: 0 }}>Venda {venda.venda_id || '-'}</h1>
             <span className="badge badge-info" style={{ fontSize: '0.9rem', padding: '0.35rem 0.75rem' }}>{venda.operacao}</span>
@@ -183,7 +181,7 @@ export default function VendaDetails(props: { params: Promise<{ id: string }> })
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--color-text-muted)' }}>Agência:</span>
-                   <span>{formatAgencia(venda.agencia) || '-'}{venda.agencia_dv ? `-${venda.agencia_dv}` : ''}</span>
+                  <span>{formatAgencia(venda.agencia) || '-'}{venda.agencia_dv ? `-${venda.agencia_dv}` : ''}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--color-text-muted)' }}>Conta:</span>
@@ -348,6 +346,10 @@ export default function VendaDetails(props: { params: Promise<{ id: string }> })
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--color-text-muted)' }}>Conta de Ativação:</span>
                   <span>{venda.conta_ativacao || '-'}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--color-text-muted)' }}>Grupo:</span>
+                  <span>{formatGrupoLabel(venda.grupo)}</span>
                 </div>
               </div>
 

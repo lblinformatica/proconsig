@@ -41,3 +41,16 @@ export function parseMoneyToNumber(val: string): number {
   const normalized = val.replace(/\./g, '').replace(',', '.');
   return parseFloat(normalized) || 0;
 }
+
+const DEFAULT_GRUPO_NOMES: Record<string, string> = {
+  '1': 'Ovale',
+  '2': 'Projetos',
+  '3': 'Capital'
+};
+
+export function formatGrupoLabel(grupo: string | number | null | undefined, nomeGrupo?: string | null): string {
+  if (grupo === null || grupo === undefined || String(grupo).trim() === '') return '-';
+  const gStr = String(grupo).trim();
+  const nome = (nomeGrupo && nomeGrupo.trim()) || DEFAULT_GRUPO_NOMES[gStr] || '';
+  return nome ? `Grupo ${gStr} - ${nome}` : `Grupo ${gStr}`;
+}

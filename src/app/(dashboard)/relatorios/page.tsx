@@ -7,12 +7,15 @@ import * as XLSX from 'xlsx';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { useEffect } from 'react';
 import { sendRelatorioEmail } from '@/app/actions/relatorios';
+import { wrapEmailTemplate } from '@/lib/emailTemplate';
+import { getCampaignPeriod } from '@/lib/campanha';
 import { validateCPF, formatCPF, formatAgencia } from '@/lib/cpf';
 
 export default function RelatoriosPage() {
   const [loading, setLoading] = useState(false);
   const [vendas, setVendas] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
+  const [totalValor, setTotalValor] = useState(0);
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 25;
   const [vendedores, setVendedores] = useState<any[]>([]);
@@ -21,7 +24,7 @@ export default function RelatoriosPage() {
 
   useEffect(() => {
     const fetchMetadata = async () => {
-      const { data: vData } = await supabase.schema(DB_SCHEMA).from('vendedores').select('codigo, nome');
+      const { data: vData } = await supabase.schema(DB_SCHEMA).from('vendedores').select('codigo, nome').order('codigo', { ascending: true });
       if (vData) setVendedores(vData);
 
       const { data: cData } = await supabase.schema(DB_SCHEMA).from('contas').select('*');
@@ -81,9 +84,19 @@ export default function RelatoriosPage() {
     return forma || '-';
   };
 
-  const [filters, setFilters] = useState({
-    cpf: '', clienteNome: '', status: 'Aprovado', dataInicio: '', dataFim: '', corretor: ''
+  const [filters, setFilters] = useState(() => {
+    const periodo = getCampaignPeriod(new Date());
+    return {
+      cpf: '',
+      clienteNome: '',
+      status: 'Aprovado',
+      operacao: '',
+      dataInicio: periodo.startYmd,
+      dataFim: periodo.endYmd,
+      corretor: ''
+    };
   });
+  const [campanhaLoaded, setCampanhaLoaded] = useState(false);
   const [modalError, setModalError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -100,7 +113,20 @@ export default function RelatoriosPage() {
   // Carregar dados e perfil do usuário ao entrar na tela
   useEffect(() => {
     const init = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      const [{ data: { session } }, { data: campData }] = await Promise.all([
+        supabase.auth.getSession(),
+        supabase.schema(DB_SCHEMA).from('campanha_metas').select('data_inicial, data_final').eq('id', 1).maybeSingle()
+      ]);
+
+      if (campData?.data_inicial && campData?.data_final) {
+        setFilters(prev => ({
+          ...prev,
+          dataInicio: campData.data_inicial,
+          dataFim: campData.data_final
+        }));
+      }
+      setCampanhaLoaded(true);
+
       if (!session) return;
       const { data: profile } = await supabase
         .from('usuarios')
@@ -121,10 +147,10 @@ export default function RelatoriosPage() {
   }, []);
 
   useEffect(() => {
-    if (nivel !== '') {
+    if (nivel !== '' && campanhaLoaded) {
       buscarDados(0);
     }
-  }, [nivel, allowedGroups]);
+  }, [nivel, allowedGroups, campanhaLoaded]);
 
   const handleFilterChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -202,15 +228,9 @@ export default function RelatoriosPage() {
     if (filters.cpf) query = query.eq('cpf', formatCPF(filters.cpf));
     if (filters.clienteNome) query = query.ilike('clientes.nome', `%${filters.clienteNome}%`);
     if (filters.corretor) {
-      const matchedCodes = vendedores
-        .filter(x => x.nome.toUpperCase().includes(filters.corretor.toUpperCase()) || x.codigo.includes(filters.corretor))
-        .map(x => x.codigo);
-      if (matchedCodes.length > 0) {
-        query = query.in('corretor', matchedCodes);
-      } else {
-        query = query.eq('corretor', 'NON_EXISTENT_SELLER');
-      }
+      query = query.eq('corretor', filters.corretor);
     }
+    if (filters.operacao) query = query.eq('operacao', filters.operacao);
     if (filters.status) query = query.eq('status', filters.status);
     if (filters.dataInicio) query = query.gte('created_at', filters.dataInicio);
     if (filters.dataFim) query = query.lte('created_at', filters.dataFim + 'T23:59:59');
@@ -221,6 +241,35 @@ export default function RelatoriosPage() {
     } else {
       setVendas(data || []);
       setTotal(count || 0);
+
+      // Calcular somatória total dos contratos com os mesmos filtros
+      let sumSelect = 'valor';
+      if (filters.clienteNome) {
+        sumSelect = 'valor, clientes!inner(nome)';
+      }
+      let sumQuery = supabase
+        .from('vendas')
+        .select(sumSelect)
+        .lte('created_at', twentyMinutesAgo);
+
+      if (nivel === 'financeiro') {
+        if (allowedGroups.length > 0) {
+          sumQuery = sumQuery.in('grupo', allowedGroups);
+        } else {
+          sumQuery = sumQuery.in('grupo', [-1]);
+        }
+      }
+      if (filters.cpf) sumQuery = sumQuery.eq('cpf', formatCPF(filters.cpf));
+      if (filters.clienteNome) sumQuery = sumQuery.ilike('clientes.nome', `%${filters.clienteNome}%`);
+      if (filters.corretor) sumQuery = sumQuery.eq('corretor', filters.corretor);
+      if (filters.operacao) sumQuery = sumQuery.eq('operacao', filters.operacao);
+      if (filters.status) sumQuery = sumQuery.eq('status', filters.status);
+      if (filters.dataInicio) sumQuery = sumQuery.gte('created_at', filters.dataInicio);
+      if (filters.dataFim) sumQuery = sumQuery.lte('created_at', filters.dataFim + 'T23:59:59');
+
+      const { data: sumRows } = await sumQuery.limit(10000);
+      const totalVal = (sumRows || []).reduce((acc: number, row: any) => acc + (Number(row.valor) || 0), 0);
+      setTotalValor(totalVal);
     }
     setLoading(false);
   };
@@ -263,15 +312,9 @@ export default function RelatoriosPage() {
       if (filters.cpf) query = query.eq('cpf', formatCPF(filters.cpf));
       if (filters.clienteNome) query = query.ilike('clientes.nome', `%${filters.clienteNome}%`);
       if (filters.corretor) {
-        const matchedCodes = vendedores
-          .filter(x => x.nome.toUpperCase().includes(filters.corretor.toUpperCase()) || x.codigo.includes(filters.corretor))
-          .map(x => x.codigo);
-        if (matchedCodes.length > 0) {
-          query = query.in('corretor', matchedCodes);
-        } else {
-          query = query.eq('corretor', 'NON_EXISTENT_SELLER');
-        }
+        query = query.eq('corretor', filters.corretor);
       }
+      if (filters.operacao) query = query.eq('operacao', filters.operacao);
       if (filters.status) query = query.eq('status', filters.status);
       if (filters.dataInicio) query = query.gte('created_at', filters.dataInicio);
       if (filters.dataFim) query = query.lte('created_at', filters.dataFim + 'T23:59:59');
@@ -355,15 +398,21 @@ export default function RelatoriosPage() {
           const isPoupanca = String(rowData['Conta (Crédito)'])?.toLowerCase().includes('poupan') ||
             String(rowData['Conta (Débito)'])?.toLowerCase().includes('poupan') ||
             String(rowData['Forma Recebimento'])?.toLowerCase().includes('poupan');
-          if (isPix || isPoupanca) {
-            addedRow.eachCell((cell) => {
+          addedRow.eachCell({ includeEmpty: true }, (cell) => {
+            cell.border = {
+              top: { style: 'thin', color: { argb: 'FFC0C0C0' } },
+              left: { style: 'thin', color: { argb: 'FFC0C0C0' } },
+              bottom: { style: 'thin', color: { argb: 'FFC0C0C0' } },
+              right: { style: 'thin', color: { argb: 'FFC0C0C0' } }
+            };
+            if (isPix || isPoupanca) {
               cell.fill = {
                 type: 'pattern',
                 pattern: 'solid',
                 fgColor: { argb: 'FFFFFF00' }
               };
-            });
-          }
+            }
+          });
         });
 
         // Format first row (header) in bold
@@ -445,15 +494,9 @@ export default function RelatoriosPage() {
       if (filters.cpf) query = query.eq('cpf', formatCPF(filters.cpf));
       if (filters.clienteNome) query = query.ilike('clientes.nome', `%${filters.clienteNome}%`);
       if (filters.corretor) {
-        const matchedCodes = vendedores
-          .filter(x => x.nome.toUpperCase().includes(filters.corretor.toUpperCase()) || x.codigo.includes(filters.corretor))
-          .map(x => x.codigo);
-        if (matchedCodes.length > 0) {
-          query = query.in('corretor', matchedCodes);
-        } else {
-          query = query.eq('corretor', 'NON_EXISTENT_SELLER');
-        }
+        query = query.eq('corretor', filters.corretor);
       }
+      if (filters.operacao) query = query.eq('operacao', filters.operacao);
       if (filters.status) query = query.eq('status', filters.status);
       if (filters.dataInicio) query = query.gte('created_at', filters.dataInicio);
       if (filters.dataFim) query = query.lte('created_at', filters.dataFim + 'T23:59:59');
@@ -542,14 +585,38 @@ export default function RelatoriosPage() {
         return '';
       };
 
-      // Regra: Não exportar para o Excel do Borderô vendas pertencentes ao Grupo 3
-      allData = allData.filter(v => resolveSaleGrupo(v) !== '3');
+      const resolveSaleConta = (v: any) => {
+        if (!allContas || !v.conta_ativacao) return null;
+        const contaNum = Number(v.conta_ativacao);
+        const grupoStr = resolveSaleGrupo(v);
+        const grupoNum = grupoStr ? Number(grupoStr) : null;
 
-      if (allData.length === 0) {
-        setModalError('Nenhuma venda elegível encontrada para gerar o borderô (vendas do Grupo 3 não são exportadas).');
-        setLoading(false);
-        return;
-      }
+        if (grupoNum !== null && !isNaN(grupoNum)) {
+          const exact = allContas.find(
+            c => Number(c.conta_ativacao) === contaNum && Number(c.grupo) === grupoNum
+          );
+          if (exact) return exact;
+        }
+
+        const byEmpresa = allContas.find(
+          c =>
+            Number(c.conta_ativacao) === contaNum &&
+            (c.empresa_ativacao === v.empresa_ativacao || c.empresa_credora === v.empresa_credora)
+        );
+        if (byEmpresa) return byEmpresa;
+
+        return allContas.find(c => Number(c.conta_ativacao) === contaNum) || null;
+      };
+
+      const shouldExibirBordero = (v: any): boolean => {
+        const conta = resolveSaleConta(v);
+        if (conta && conta.exibir_bordero === false) {
+          return false;
+        }
+        return true;
+      };
+
+      const borderoVisibleData = allData.filter(shouldExibirBordero);
 
       // 1. Get next lote number from pro_consig.borderos_lotes
       let nextLote = 1;
@@ -711,7 +778,7 @@ export default function RelatoriosPage() {
       styleRow(headerRowDet, true, false, false, 13, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 16, 19, 20, 21, 22, 23]);
 
       // Row 3+: Data Rows
-      allData.forEach((v) => {
+      borderoVisibleData.forEach((v) => {
         const isPix = v.forma_credito?.toLowerCase().includes('pix') || getFormaRecebimentoFormatted(v).toLowerCase().includes('pix');
 
         // Get Group
@@ -753,7 +820,7 @@ export default function RelatoriosPage() {
       const lastRowIndexDet = wsDetailed.rowCount + 1;
       const totalRowDet = wsDetailed.getRow(lastRowIndexDet);
       totalRowDet.height = 20;
-      totalRowDet.getCell(13).value = { formula: `SUM(M3:M${lastRowIndexDet - 1})` };
+      totalRowDet.getCell(13).value = borderoVisibleData.length > 0 ? { formula: `SUM(M3:M${lastRowIndexDet - 1})` } : 0;
       styleRow(totalRowDet, false, true, false, 13, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 16, 19, 20, 21, 22, 23]);
 
       // ────────────────────────────────────────────────────────────────────────
@@ -803,7 +870,7 @@ export default function RelatoriosPage() {
 
       // Group data by CPF for consolidation
       const groupedData: { [cpf: string]: any[] } = {};
-      allData.forEach(v => {
+      borderoVisibleData.forEach(v => {
         if (v.cpf) {
           if (!groupedData[v.cpf]) groupedData[v.cpf] = [];
           groupedData[v.cpf].push(v);
@@ -859,7 +926,7 @@ export default function RelatoriosPage() {
       const lastRowIndexCons = wsConsolidated.rowCount + 1;
       const totalRowCons = wsConsolidated.getRow(lastRowIndexCons);
       totalRowCons.height = 20;
-      totalRowCons.getCell(12).value = { formula: `SUM(L3:L${lastRowIndexCons - 1})` };
+      totalRowCons.getCell(12).value = Object.keys(groupedData).length > 0 ? { formula: `SUM(L3:L${lastRowIndexCons - 1})` } : 0;
       styleRow(totalRowCons, false, true, false, 12, [2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 15, 18, 19, 20, 21]);
 
       // ────────────────────────────────────────────────────────────────────────
@@ -928,6 +995,7 @@ export default function RelatoriosPage() {
       allData.forEach((v) => {
         const dataCadastro = v.created_at ? new Date(v.created_at) : null;
         const dataInicio = v.inicio ? new Date(v.inicio + 'T12:00:00') : null;
+        const exibirBordero = shouldExibirBordero(v);
 
         const rowData = {
           empresa_credora: v.empresa_credora || '',
@@ -948,12 +1016,12 @@ export default function RelatoriosPage() {
           conf3: '',
           vendedor: getVendedorFormatted(v.corretor),
           corretor: getVendedorFormatted(v.carteira),
-          banco: v.credito_banco || '',
-          agencia: formatAgencia(v.credito_agencia),
-          agencia_dv: v.credito_agencia_dv || '',
-          op: v.op || '',
-          conta: v.credito_conta || '',
-          conta_dv: v.credito_conta_dv || '',
+          banco: exibirBordero ? (v.credito_banco || '') : 'Pagamento Realizado',
+          agencia: exibirBordero ? formatAgencia(v.credito_agencia) : '',
+          agencia_dv: exibirBordero ? (v.credito_agencia_dv || '') : '',
+          op: exibirBordero ? (v.op || '') : '',
+          conta: exibirBordero ? (v.credito_conta || '') : '',
+          conta_dv: exibirBordero ? (v.credito_conta_dv || '') : '',
           vr_contrato: v.valor || 0,
           liq_cliente: parseBRLString(v.abat),
           prazo: v.prazo ? `${v.prazo}X` : '',
@@ -1065,57 +1133,33 @@ export default function RelatoriosPage() {
             const emailRes = await sendRelatorioEmail({
               to: recipientEmail,
               subject: `Borderô Gerado - Lote ${nextLote}`,
-              html: `
-                <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">
-                  <!-- Header Banner -->
-                  <div style="background-color: #4f46e5; padding: 25px 20px; text-align: center;">
-                    <table style="margin: 0 auto; border-collapse: collapse; border: none;">
-                      <tr>
-                        <td style="padding-right: 12px; vertical-align: middle; border: none;">
-                          <img src="cid:branding_logo" alt="Logo" width="40" height="40" style="border-radius: 8px; display: block; object-fit: cover; border: none;" />
-                        </td>
-                        <td style="text-align: left; vertical-align: middle; border: none;">
-                          <h1 style="color: #ffffff; margin: 0; font-size: 22px; font-weight: 700; line-height: 1.0; letter-spacing: -0.5px; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; border: none;">Central Pagamentos</h1>
-                        </td>
-                      </tr>
-                    </table>
-                  </div>
-                  
-                  <!-- Content Box -->
-                  <div style="padding: 30px 25px; background-color: #ffffff; color: #1e293b; line-height: 1.6;">
-                    <p style="margin-top: 0; font-size: 16px;">Olá,</p>
-                    <p style="font-size: 15px;">O Borderô correspondente ao lote <strong style="color: #4f46e5; font-size: 16px;">${nextLote}</strong> foi gerado com sucesso pelo sistema em <strong>${todayFormatted}</strong>.</p>
-                    
-                    <!-- Details Card -->
-                    <div style="background-color: #f8fafc; border: 1px solid #f1f5f9; border-radius: 8px; padding: 20px; margin: 25px 0;">
-                      <h3 style="margin-top: 0; margin-bottom: 15px; color: #334155; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Informações do Lote</h3>
-                      <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-                        <tr>
-                          <td style="padding: 6px 0; color: #64748b;">Número do Lote:</td>
-                          <td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">Lote ${nextLote}</td>
-                        </tr>
-                        <tr>
-                          <td style="padding: 6px 0; color: #64748b;">Data de Geração:</td>
-                          <td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">${todayFormatted}</td>
-                        </tr>
-                        <tr>
-                          <td style="padding: 6px 0; color: #64748b;">Arquivo:</td>
-                          <td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">${filename}</td>
-                        </tr>
-                      </table>
-                    </div>
-
-                    <p style="font-size: 15px;">O arquivo Excel consolidado contendo as 3 planilhas (<strong>Detalhado</strong>, <strong>Consolidado</strong> e <strong>Cadastro E-mail</strong>) já foi anexado a este e-mail para o seu controle.</p>
-                    
-                    <p style="font-size: 14px; color: #64748b; margin-bottom: 0;">Se precisar de suporte, entre em contato com o administrador do sistema.</p>
-                  </div>
-                  
-                  <!-- Footer -->
-                  <div style="background-color: #f1f5f9; padding: 15px 20px; text-align: center; border-top: 1px solid #e2e8f0;">
-                    <p style="margin: 0; font-size: 11px; color: #94a3b8;">© 2026 ProConsig - Central Pagamentos. Todos os direitos reservados.</p>
-                  </div>
+              html: wrapEmailTemplate(`
+                <p style="margin-top: 0; font-size: 16px;">Olá,</p>
+                <p style="font-size: 15px;">O Borderô correspondente ao lote <strong style="color: #ea8508; font-size: 16px;">${nextLote}</strong> foi gerado com sucesso pelo sistema em <strong>${todayFormatted}</strong>.</p>
+                
+                <!-- Details Card -->
+                <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #192e69; border-radius: 8px; padding: 20px; margin: 25px 0;">
+                  <h3 style="margin-top: 0; margin-bottom: 15px; color: #192e69; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Informações do Lote</h3>
+                  <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                    <tr>
+                      <td style="padding: 6px 0; color: #64748b;">Número do Lote:</td>
+                      <td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">Lote ${nextLote}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 6px 0; color: #64748b;">Data de Geração:</td>
+                      <td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">${todayFormatted}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 6px 0; color: #64748b;">Arquivo:</td>
+                      <td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">${filename}</td>
+                    </tr>
+                  </table>
                 </div>
-              `,
+
+                <p style="font-size: 15px;">O arquivo Excel consolidado contendo as 3 planilhas (<strong>Detalhado</strong>, <strong>Consolidado</strong> e <strong>Cadastro E-mail</strong>) já foi anexado a este e-mail para o seu controle.</p>
+                
+                <p style="font-size: 14px; color: #64748b; margin-bottom: 0;">Se precisar de suporte, entre em contato com o administrador do sistema.</p>
+              `),
               base64Attachment: base64,
               filename: filename
             });
@@ -1176,10 +1220,55 @@ export default function RelatoriosPage() {
           </div>
           <div style={{ flex: '1.5 1 150px', minWidth: '150px' }}>
             <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.7rem', fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'capitalize' }}>Vendedor</label>
-            <div style={{ position: 'relative' }}>
-              <User size={14} style={{ position: 'absolute', left: '0.6rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
-              <input name="corretor" type="text" value={filters.corretor} onChange={handleFilterChange} placeholder="Nome do vendedor..." style={{ width: '100%', paddingLeft: '2.1rem', height: '38px', fontSize: '0.8125rem' }} />
-            </div>
+            <select
+              name="corretor"
+              value={filters.corretor}
+              onChange={handleFilterChange}
+              style={{
+                width: '100%',
+                height: '38px',
+                padding: '0 0.5rem 0 0.75rem',
+                borderRadius: '8px',
+                border: '1px solid var(--color-border)',
+                backgroundColor: 'var(--color-bg-surface)',
+                color: 'var(--color-text)',
+                cursor: 'pointer',
+                outline: 'none',
+                fontSize: '0.8125rem'
+              }}
+            >
+              <option value="">Todos</option>
+              {vendedores.map(v => (
+                <option key={v.codigo} value={v.codigo}>
+                  {v.codigo} - {v.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div style={{ flex: '1 1 110px', minWidth: '110px' }}>
+            <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.7rem', fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'capitalize' }}>Operação</label>
+            <select
+              name="operacao"
+              value={filters.operacao}
+              onChange={handleFilterChange}
+              style={{
+                width: '100%',
+                height: '38px',
+                padding: '0 0.5rem 0 0.75rem',
+                borderRadius: '8px',
+                border: '1px solid var(--color-border)',
+                backgroundColor: 'var(--color-bg-surface)',
+                color: 'var(--color-text)',
+                cursor: 'pointer',
+                outline: 'none',
+                fontSize: '0.8125rem'
+              }}
+            >
+              <option value="">Todas</option>
+              <option value="REFIN">REFIN</option>
+              <option value="NOVO">NOVO</option>
+              <option value="COMPRA">COMPRA</option>
+            </select>
           </div>
           <div style={{ flex: '1 1 110px', minWidth: '110px' }}>
             <label style={{ display: 'block', marginBottom: '0.4rem', fontSize: '0.7rem', fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'capitalize' }}>Status Venda</label>
@@ -1239,7 +1328,12 @@ export default function RelatoriosPage() {
             </div>
             <div>
               <h3 style={{ margin: 0 }}>Registros Encontrados</h3>
-              <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Total de <strong>{total}</strong> vendas apuradas</p>
+              <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                Total de <strong>{total}</strong> vendas apuradas • Somatória dos contratos:{' '}
+                <strong style={{ color: 'var(--color-primary)' }}>
+                  {totalValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                </strong>
+              </p>
             </div>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>

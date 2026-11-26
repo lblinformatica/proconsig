@@ -365,15 +365,21 @@ function VendasListContent() {
         const isPoupanca = String(rowData['Conta (Crédito)'])?.toLowerCase().includes('poupan') ||
           String(rowData['Conta (Débito)'])?.toLowerCase().includes('poupan') ||
           String(rowData['Forma Recebimento'])?.toLowerCase().includes('poupan');
-        if (isPix || isPoupanca) {
-          addedRow.eachCell((cell) => {
+        addedRow.eachCell({ includeEmpty: true }, (cell) => {
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFC0C0C0' } },
+            left: { style: 'thin', color: { argb: 'FFC0C0C0' } },
+            bottom: { style: 'thin', color: { argb: 'FFC0C0C0' } },
+            right: { style: 'thin', color: { argb: 'FFC0C0C0' } }
+          };
+          if (isPix || isPoupanca) {
             cell.fill = {
               type: 'pattern',
               pattern: 'solid',
               fgColor: { argb: 'FFFFFF00' }
             };
-          });
-        }
+          }
+        });
       });
 
       const headerRow = worksheet.getRow(1);

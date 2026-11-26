@@ -5,14 +5,24 @@ import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
 import { Edit2, Trash2, Search, Plus, Landmark, X, Filter } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { useRouter } from 'next/navigation';
+import { formatGrupoLabel } from '@/lib/formatters';
 
 export interface Conta {
   id: number;
   conta_ativacao: number;
   grupo: number;
+  nome_grupo?: string | null;
   empresa_ativacao: string;
   empresa_credora: string;
+  exibir_bordero?: boolean | null;
 }
+
+const getDefaultNomeGrupo = (g: string) => {
+  if (g === '1') return 'Ovale';
+  if (g === '2') return 'Projetos';
+  if (g === '3') return 'Capital';
+  return '';
+};
 
 export default function ContasPage() {
   const router = useRouter();
@@ -32,8 +42,10 @@ export default function ContasPage() {
   const [form, setForm] = useState({
     conta_ativacao: '',
     grupo: '1',
+    nome_grupo: 'Ovale',
     empresa_ativacao: '',
-    empresa_credora: ''
+    empresa_credora: '',
+    exibir_bordero: 'Sim'
   });
   const [formError, setFormError] = useState('');
 
@@ -152,11 +164,14 @@ export default function ContasPage() {
   // Form helpers
   const handleOpenAdd = () => {
     setEditingConta(null);
+    const initialGrupo = grupoFilter || '';
     setForm({
       conta_ativacao: '',
-      grupo: grupoFilter || '',
+      grupo: initialGrupo,
+      nome_grupo: getDefaultNomeGrupo(initialGrupo),
       empresa_ativacao: '',
-      empresa_credora: ''
+      empresa_credora: '',
+      exibir_bordero: 'Sim'
     });
     setFormError('');
     setShowModal(true);
@@ -167,8 +182,10 @@ export default function ContasPage() {
     setForm({
       conta_ativacao: String(item.conta_ativacao),
       grupo: String(item.grupo),
+      nome_grupo: item.nome_grupo || getDefaultNomeGrupo(String(item.grupo)),
       empresa_ativacao: item.empresa_ativacao || '',
-      empresa_credora: item.empresa_credora || ''
+      empresa_credora: item.empresa_credora || '',
+      exibir_bordero: item.exibir_bordero === false ? 'Não' : 'Sim'
     });
     setFormError('');
     setShowModal(true);
@@ -180,8 +197,10 @@ export default function ContasPage() {
 
     const contaNum = parseInt(form.conta_ativacao.trim(), 10);
     const grupoNum = parseInt(form.grupo.trim(), 10);
+    const nomeGrupo = form.nome_grupo.trim();
     const empAtivacao = form.empresa_ativacao.trim().toUpperCase();
     const empCredora = form.empresa_credora.trim().toUpperCase();
+    const exibirBordero = form.exibir_bordero === 'Sim';
 
     if (isNaN(contaNum) || contaNum <= 0) {
       setFormError('Informe um número de Conta Ativação válido (inteiro maior que 0).');
@@ -224,8 +243,10 @@ export default function ContasPage() {
           .update({
             conta_ativacao: contaNum,
             grupo: grupoNum,
+            nome_grupo: nomeGrupo || null,
             empresa_ativacao: empAtivacao,
-            empresa_credora: empCredora
+            empresa_credora: empCredora,
+            exibir_bordero: exibirBordero
           })
           .eq('id', editingConta.id);
 
@@ -238,8 +259,10 @@ export default function ContasPage() {
           .insert({
             conta_ativacao: contaNum,
             grupo: grupoNum,
+            nome_grupo: nomeGrupo || null,
             empresa_ativacao: empAtivacao,
-            empresa_credora: empCredora
+            empresa_credora: empCredora,
+            exibir_bordero: exibirBordero
           });
 
         if (error) throw error;
@@ -320,11 +343,13 @@ export default function ContasPage() {
     const contaStr = String(c.conta_ativacao);
     const empAtivStr = (c.empresa_ativacao || '').toLowerCase();
     const empCredStr = (c.empresa_credora || '').toLowerCase();
+    const nomeGrupoStr = (c.nome_grupo || '').toLowerCase();
     const grupoStr = `grupo ${c.grupo}`;
     return (
       contaStr.includes(term) ||
       empAtivStr.includes(term) ||
       empCredStr.includes(term) ||
+      nomeGrupoStr.includes(term) ||
       grupoStr.includes(term)
     );
   });
@@ -383,13 +408,36 @@ export default function ContasPage() {
                       type="text"
                       inputMode="numeric"
                       value={form.grupo}
-                      onChange={e => setForm(f => ({ ...f, grupo: e.target.value.replace(/\D/g, '') }))}
+                      onChange={e => {
+                        const val = e.target.value.replace(/\D/g, '');
+                        const suggested = getDefaultNomeGrupo(val);
+                        setForm(f => ({
+                          ...f,
+                          grupo: val,
+                          nome_grupo: suggested || f.nome_grupo
+                        }));
+                      }}
                       placeholder="Ex: 1, 2, 3"
                       required
                       style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--color-border)' }}
                     />
                   </div>
 
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' }}>
+                      Nome Grupo
+                    </label>
+                    <input
+                      type="text"
+                      value={form.nome_grupo}
+                      onChange={e => setForm(f => ({ ...f, nome_grupo: e.target.value }))}
+                      placeholder="Ex: Ovale, Projetos, Capital"
+                      style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--color-border)' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' }}>
                       Conta Ativação
@@ -403,6 +451,20 @@ export default function ContasPage() {
                       required
                       style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--color-border)' }}
                     />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' }}>
+                      Exibir Borderô
+                    </label>
+                    <select
+                      value={form.exibir_bordero}
+                      onChange={e => setForm(f => ({ ...f, exibir_bordero: e.target.value }))}
+                      style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--color-border)' }}
+                    >
+                      <option value="Sim">Sim</option>
+                      <option value="Não">Não</option>
+                    </select>
                   </div>
                 </div>
 
@@ -516,9 +578,12 @@ export default function ContasPage() {
                 style={{ padding: '0.4rem 0.75rem', borderRadius: '6px', border: '1px solid var(--color-border)', fontSize: '0.85rem' }}
               >
                 <option value="">Todos os Grupos</option>
-                {gruposDisponiveis.map(g => (
-                  <option key={g} value={String(g)}>Grupo {g}</option>
-                ))}
+                {gruposDisponiveis.map(g => {
+                  const nome = contas.find(c => Number(c.grupo) === g)?.nome_grupo;
+                  return (
+                    <option key={g} value={String(g)}>{formatGrupoLabel(g, nome)}</option>
+                  );
+                })}
               </select>
             </div>
           </div>
@@ -539,10 +604,12 @@ export default function ContasPage() {
               <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr>
-                    <th style={{ textAlign: 'center', width: '110px' }}>Grupo</th>
-                    <th style={{ textAlign: 'center', width: '150px' }}>Conta Ativação</th>
+                    <th style={{ textAlign: 'center', width: '90px' }}>Grupo</th>
+                    <th style={{ textAlign: 'left', width: '140px' }}>Nome Grupo</th>
+                    <th style={{ textAlign: 'center', width: '140px' }}>Conta Ativação</th>
                     <th style={{ textAlign: 'left' }}>Empresa de Ativação</th>
                     <th style={{ textAlign: 'left' }}>Empresa Credora</th>
+                    <th style={{ textAlign: 'center', width: '130px' }}>Exibir Borderô</th>
                     {isAdmin && <th style={{ textAlign: 'right', width: '120px' }}>Ações</th>}
                   </tr>
                 </thead>
@@ -552,6 +619,9 @@ export default function ContasPage() {
                       <td style={{ textAlign: 'center', fontWeight: 700, fontSize: '0.95rem' }}>
                         {item.grupo}
                       </td>
+                      <td style={{ fontSize: '0.9rem', fontWeight: 600 }}>
+                        {item.nome_grupo || getDefaultNomeGrupo(String(item.grupo)) || '-'}
+                      </td>
                       <td style={{ textAlign: 'center', fontWeight: 700, fontSize: '1rem', color: 'var(--color-primary)' }}>
                         {item.conta_ativacao}
                       </td>
@@ -560,6 +630,14 @@ export default function ContasPage() {
                       </td>
                       <td style={{ fontSize: '0.9rem', color: 'var(--color-text-muted)', fontWeight: 500 }}>
                         {item.empresa_credora}
+                      </td>
+                      <td style={{ textAlign: 'center', fontSize: '0.85rem' }}>
+                        <span
+                          className={`badge ${item.exibir_bordero === false ? 'badge-danger' : 'badge-success'}`}
+                          style={{ fontWeight: 600 }}
+                        >
+                          {item.exibir_bordero === false ? 'Não' : 'Sim'}
+                        </span>
                       </td>
                       {isAdmin && (
                         <td style={{ textAlign: 'right' }}>
