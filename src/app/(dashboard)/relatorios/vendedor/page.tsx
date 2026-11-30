@@ -163,15 +163,17 @@ export default function RelatorioVendedorPage() {
       const resolveVendedor = (rawVendedor: string) => {
         if (!rawVendedor) return { formatted: 'NÃO INFORMADO', codigo: '' };
         const clean = rawVendedor.trim().toUpperCase();
-        const found = vendList.find((v: any) => {
-          const formatted = `${v.codigo} - ${v.nome}`.trim().toUpperCase();
-          return (
-            formatted === clean ||
-            v.nome.trim().toUpperCase() === clean ||
-            v.codigo.trim().toUpperCase() === clean ||
-            clean.includes(v.nome.trim().toUpperCase())
-          );
-        });
+        const rawCode = clean.includes('-') ? clean.split('-')[0].trim() : clean;
+        const found =
+          vendList.find((v: any) => {
+            const formatted = `${v.codigo} - ${v.nome}`.trim().toUpperCase();
+            return (
+              formatted === clean ||
+              v.codigo.trim().toUpperCase() === rawCode ||
+              v.nome.trim().toUpperCase() === clean
+            );
+          }) ||
+          vendList.find((v: any) => clean.includes(v.nome.trim().toUpperCase()));
         if (found) {
           return { formatted: `${found.codigo} - ${found.nome}`, codigo: found.codigo };
         }
@@ -360,7 +362,7 @@ export default function RelatorioVendedorPage() {
       }
       const item = map.get(key)!;
       item.total_contratos += 1;
-      item.valor_total += c.soma_parcelas;
+      item.valor_total += c.valor_contrato;
       if (c.vendido) {
         item.vendidos += 1;
         item.valor_vendido += c.valor_venda || c.valor_contrato;

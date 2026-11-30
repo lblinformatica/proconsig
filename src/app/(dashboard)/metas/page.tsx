@@ -347,15 +347,17 @@ export default function MetasPage() {
         if (!rawVendedor) return 'NÃO INFORMADO';
         const clean = rawVendedor.trim().toUpperCase();
         if (vendedoresMap[clean]) return vendedoresMap[clean];
-        const found = vendedoresList.find((v: any) => {
-          const formatted = `${v.codigo} - ${v.nome}`.trim().toUpperCase();
-          return (
-            formatted === clean ||
-            v.nome.trim().toUpperCase() === clean ||
-            v.codigo.trim().toUpperCase() === clean ||
-            clean.includes(v.nome.trim().toUpperCase())
-          );
-        });
+        const rawCode = clean.includes('-') ? clean.split('-')[0].trim() : clean;
+        const found =
+          vendedoresList.find((v: any) => {
+            const formatted = `${v.codigo} - ${v.nome}`.trim().toUpperCase();
+            return (
+              formatted === clean ||
+              v.codigo.trim().toUpperCase() === rawCode ||
+              v.nome.trim().toUpperCase() === clean
+            );
+          }) ||
+          vendedoresList.find((v: any) => clean.includes(v.nome.trim().toUpperCase()));
         return found ? `${found.codigo} - ${found.nome}` : rawVendedor.trim();
       };
 

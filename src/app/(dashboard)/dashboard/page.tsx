@@ -158,15 +158,17 @@ export default function DashboardPage() {
       allMetasRows.forEach((m: any) => {
         const rawVend = (m.vendedor || '').trim().toUpperCase();
         if (!rawVend) return;
-        const matchedSeller = sellers.find((s: any) => {
-          const formatted = `${s.codigo} - ${s.nome}`.trim().toUpperCase();
-          return (
-            formatted === rawVend ||
-            s.nome.trim().toUpperCase() === rawVend ||
-            s.codigo.trim().toUpperCase() === rawVend ||
-            rawVend.includes(s.nome.trim().toUpperCase())
-          );
-        });
+        const rawCode = rawVend.includes('-') ? rawVend.split('-')[0].trim() : rawVend;
+        const matchedSeller =
+          sellers.find((s: any) => {
+            const formatted = `${s.codigo} - ${s.nome}`.trim().toUpperCase();
+            return (
+              formatted === rawVend ||
+              s.codigo.trim().toUpperCase() === rawCode ||
+              s.nome.trim().toUpperCase() === rawVend
+            );
+          }) ||
+          sellers.find((s: any) => rawVend.includes(s.nome.trim().toUpperCase()));
         if (!matchedSeller) return;
         const codeKey = matchedSeller.codigo.trim().toUpperCase();
         const valorObjetivo = Number(m.contrato) || 0;
