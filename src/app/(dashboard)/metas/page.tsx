@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import {
   Search,
   Filter,
@@ -35,6 +35,7 @@ import * as XLSX from 'xlsx';
 import { validateCPF, formatCPF } from '@/lib/cpf';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { getCampaignPeriod, calcularDiasUteisPeriodo } from '@/lib/campanha';
+import { fetchMetasFromOperacoes, MetaElegivel } from '@/lib/metasFromOperacoes';
 
 const PAGE_SIZE = 50;
 
@@ -94,7 +95,7 @@ interface PainelVendedorRow {
 }
 
 export default function MetasPage() {
-  const [metas, setMetas] = useState<any[]>([]);
+  const [allMetasElegiveis, setAllMetasElegiveis] = useState<MetaElegivel[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [vendedoresMap, setVendedoresMap] = useState<Record<string, string>>({});
@@ -160,20 +161,21 @@ export default function MetasPage() {
   const getVendedorDisplay = (vendedorStr: string) => {
     if (!vendedorStr) return '-';
     const clean = vendedorStr.trim().toUpperCase();
+    if (clean.includes('-')) {
+      const code = clean.split('-')[0].trim();
+      if (vendedoresMap[code]) return vendedoresMap[code];
+    }
     return vendedoresMap[clean] || vendedorStr;
   };
 
   const [page, setPage] = useState(0);
-  const [total, setTotal] = useState(0);
   const [filters, setFilters] = useState({
     data_inicio: '',
     data_fim: '',
     validez: 'todos',
     cliente_status: 'todos',
-    nome_arquivo: '',
     vendedor: 'todos'
   });
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const [notification, setNotification] = useState<{
     isOpen: boolean;
@@ -214,90 +216,59 @@ export default function MetasPage() {
     });
   };
 
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [showHistoryModal, setShowHistoryModal] = useState(false);
-  const [showConfirmDelete, setShowConfirmDelete] = useState<any>(null);
-  const [history, setHistory] = useState<any[]>([]);
-  const [importing, setImporting] = useState(false);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const fetchMetas = useCallback(async () => {
+    setLoading(true);
+    try {
+      const elegiveis = await fetchMetasFromOperacoes();
+      setAllMetasElegiveis(elegiveis);
+    } catch (error) {
+      console.error('Erro ao buscar metas a partir das operações:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const [importResult, setImportResult] = useState<ImportResult | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    fetchMetas();
+  }, [fetchMetas]);
 
-  const applySharedFilters = useCallback(
-    (query: any) => {
-      let q = query;
-
-      if (filters.cliente_status === 'cadastrados') {
-        q = q.eq('cliente_cadastrado', true);
-      } else if (filters.cliente_status === 'nao_cadastrados') {
-        q = q.eq('cliente_cadastrado', false);
-      }
-
-      if (filters.data_inicio) {
-        q = q.filter('vencimento', 'gte', filters.data_inicio);
-      }
-
-      if (filters.data_fim) {
-        q = q.filter('vencimento', 'lte', filters.data_fim);
-      }
-
-      if (filters.validez === 'validos') {
-        q = q.eq('cpf_valido', true);
-      } else if (filters.validez === 'invalidos') {
-        q = q.eq('cpf_valido', false);
-      }
+  const filteredMetas = useMemo(() => {
+    return allMetasElegiveis.filter(m => {
+      if (filters.cliente_status === 'cadastrados' && !m.cliente_cadastrado) return false;
+      if (filters.cliente_status === 'nao_cadastrados' && m.cliente_cadastrado) return false;
+      if (filters.data_inicio && (!m.vencimento || m.vencimento < filters.data_inicio)) return false;
+      if (filters.data_fim && (!m.vencimento || m.vencimento > filters.data_fim)) return false;
+      if (filters.validez === 'validos' && !m.cpf_valido) return false;
+      if (filters.validez === 'invalidos' && m.cpf_valido) return false;
 
       if (search) {
-        q = q.ilike('cpf', `%${search}%`);
+        const searchClean = search.trim().toLowerCase();
+        if (!(m.cpf || '').toLowerCase().includes(searchClean)) return false;
       }
 
       if (filters.vendedor !== 'todos') {
         const sellerObj = vendedoresList.find(v => v.id === filters.vendedor);
         if (sellerObj) {
+          const vendUpper = (m.vendedor || '').trim().toUpperCase();
           const name = sellerObj.nome.trim().toUpperCase();
-          const formatted = `${sellerObj.codigo} - ${sellerObj.nome}`.trim().toUpperCase();
-          q = q.or(`vendedor.eq."${name}",vendedor.eq."${formatted}"`);
+          const code = sellerObj.codigo.trim().toUpperCase();
+          const formatted = `${code} - ${name}`;
+          const vendCode = vendUpper.includes('-') ? vendUpper.split('-')[0].trim() : vendUpper;
+          if (vendUpper !== formatted && vendUpper !== name && vendCode !== code) {
+            return false;
+          }
         }
       }
 
-      return q;
-    },
-    [search, filters, vendedoresList]
-  );
+      return true;
+    });
+  }, [allMetasElegiveis, filters, search, vendedoresList]);
 
-  const fetchMetas = useCallback(async () => {
-    setLoading(true);
+  const total = filteredMetas.length;
+  const metas = useMemo(() => {
     const from = page * PAGE_SIZE;
-    const to = from + PAGE_SIZE - 1;
-
-    const baseQuery = supabase
-      .from('metas')
-      .select('*', { count: 'exact' })
-      .order('data_importacao', { ascending: false })
-      .order('operacao', { ascending: true })
-      .range(from, to);
-
-    const { data, count, error } = await applySharedFilters(baseQuery);
-    if (error) console.error('Erro ao buscar metas:', error);
-    if (data) setMetas(data);
-    if (count !== null) setTotal(count);
-    setLoading(false);
-  }, [page, applySharedFilters]);
-
-  const fetchHistory = useCallback(async () => {
-    const { data, error } = await supabase.rpc('get_metas_import_history');
-    if (error) {
-      console.error('Erro ao buscar histórico de metas:', error);
-      return;
-    }
-    setHistory(data || []);
-  }, []);
-
-  useEffect(() => {
-    fetchMetas();
-    if (showHistoryModal) fetchHistory();
-  }, [fetchMetas, showHistoryModal, fetchHistory]);
+    return filteredMetas.slice(from, from + PAGE_SIZE);
+  }, [filteredMetas, page]);
 
   const fetchAllRows = async (table: string, selectCols: string) => {
     let allRows: any[] = [];
@@ -329,10 +300,8 @@ export default function MetasPage() {
     if (!isAdmin) return;
     setPainelLoading(true);
     try {
-      const [allMetas, allVendas] = await Promise.all([
-        fetchAllRows('metas', 'operacao, vendedor, contrato'),
-        fetchAllRows('vendas', 'codigo_operacao, contrato, valor, status')
-      ]);
+      const allVendas = await fetchAllRows('vendas', 'codigo_operacao, contrato, valor, status');
+      const allMetas = allMetasElegiveis;
 
       const vendasMap = new Map<string, any>();
       allVendas.forEach((v: any) => {
@@ -388,7 +357,7 @@ export default function MetasPage() {
     } finally {
       setPainelLoading(false);
     }
-  }, [isAdmin, vendedoresList, vendedoresMap]);
+  }, [isAdmin, vendedoresList, vendedoresMap, allMetasElegiveis]);
 
   useEffect(() => {
     if (isAdmin) {
@@ -481,56 +450,6 @@ export default function MetasPage() {
     };
   }, [painelRows, diasUteis]);
 
-  const handleDeleteImport = async () => {
-    if (!showConfirmDelete) return;
-    const { nome_arquivo, data_importacao } = showConfirmDelete;
-
-    setDeleting(`${nome_arquivo}-${data_importacao}`);
-    const { error } = await supabase
-      .from('metas')
-      .delete()
-      .eq('nome_arquivo', nome_arquivo)
-      .eq('data_importacao', data_importacao);
-
-    if (error) {
-      showAlert('Erro', 'Erro ao excluir importação: ' + error.message, 'danger');
-    } else {
-      fetchMetas();
-      fetchHistory();
-      fetchPainelMetas();
-      showAlert('Sucesso', 'Importação excluída com sucesso!', 'success');
-    }
-    setDeleting(null);
-    setShowConfirmDelete(null);
-  };
-
-  const handleDeleteSelected = async () => {
-    if (selectedIds.size === 0) return;
-
-    showConfirm(
-      'Excluir Selecionados',
-      `Tem certeza que deseja excluir os ${selectedIds.size} registros selecionados? Esta ação não pode ser desfeita.`,
-      async () => {
-        setLoading(true);
-        const { error } = await supabase
-          .from('metas')
-          .delete()
-          .in('id', Array.from(selectedIds));
-
-        if (error) {
-          showAlert('Erro', 'Erro ao excluir registros: ' + error.message, 'danger');
-        } else {
-          setSelectedIds(new Set());
-          fetchMetas();
-          fetchPainelMetas();
-          showAlert('Sucesso', 'Registros excluídos com sucesso!', 'success');
-        }
-        setLoading(false);
-      },
-      'danger'
-    );
-  };
-
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const v = e.target.value;
     const digits = v.replace(/\D/g, '').slice(0, 11);
@@ -546,60 +465,9 @@ export default function MetasPage() {
     setPage(0);
   };
 
-  const handleDeleteAllFiltered = async () => {
-    showConfirm(
-      'Excluir Tudo',
-      `ATENÇÃO: Você está prestes a excluir TODOS os ${total} registros que correspondem aos filtros atuais. Deseja continuar?`,
-      async () => {
-        setLoading(true);
-        const query = applySharedFilters(supabase.from('metas').delete());
-        const { error } = await query;
-
-        if (error) {
-          showAlert('Erro', 'Erro ao excluir todos os registros: ' + error.message, 'danger');
-        } else {
-          fetchMetas();
-          fetchPainelMetas();
-          showAlert('Sucesso', 'Todos os registros filtrados foram excluídos.', 'success');
-        }
-        setLoading(false);
-      },
-      'danger'
-    );
-  };
-
   const handleExport = async () => {
     setLoading(true);
-    let allData: any[] = [];
-    let currentPage = 0;
-    const pageSize = 1000;
-    let hasMore = true;
-
-    while (hasMore) {
-      const baseQuery = supabase
-        .from('metas')
-        .select('*')
-        .order('operacao', { ascending: true })
-        .range(currentPage * pageSize, (currentPage + 1) * pageSize - 1);
-
-      const { data, error } = await applySharedFilters(baseQuery);
-
-      if (error) {
-        showAlert('Erro', 'Erro ao exportar dados: ' + error.message, 'danger');
-        break;
-      }
-
-      if (data && data.length > 0) {
-        allData = [...allData, ...data];
-        if (data.length < pageSize) {
-          hasMore = false;
-        } else {
-          currentPage++;
-        }
-      } else {
-        hasMore = false;
-      }
-    }
+    const allData = filteredMetas;
 
     const hasAcompanhamento = isAdmin && painelCalculado.rows.length > 0;
 
@@ -713,13 +581,13 @@ export default function MetasPage() {
           'Vencimento': m.vencimento ? new Date(m.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : '',
           'CPF/CNPJ': m.cpf,
           'Nome': m.nome_cliente,
-          'Vendedor': m.vendedor,
+          'Vendedor': getVendedorDisplay(m.vendedor),
           'Contrato': m.contrato,
           'Restam': m.restam,
           'Coef': m.coef,
           'Parcela': m.parcela_valor,
           'Troco': m.troco,
-          'Data Pagamento': m.data_pagamento ? new Date(m.data_pagamento + 'T12:00:00').toLocaleDateString('pt-BR') : '',
+          'Data Pagamento': '',
           'Código Cobrança': m.codigo_cobranca,
           'Cód. Fundo': m.cod_fundo,
           'Convênio': m.convenio,
@@ -757,177 +625,6 @@ export default function MetasPage() {
     setLoading(false);
   };
 
-  const toggleSelectAll = () => {
-    if (selectedIds.size === metas.length) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(metas.map(m => m.id)));
-    }
-  };
-
-  const toggleSelectRow = (id: string) => {
-    const newSelected = new Set(selectedIds);
-    if (newSelected.has(id)) {
-      newSelected.delete(id);
-    } else {
-      newSelected.add(id);
-    }
-    setSelectedIds(newSelected);
-  };
-
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setImporting(true);
-    setImportResult(null);
-
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      try {
-        const bstr = evt.target?.result;
-        const wb = XLSX.read(bstr, { type: 'binary', cellDates: true });
-        const wsname = wb.SheetNames[0];
-        const ws = wb.Sheets[wsname];
-        const data = XLSX.utils.sheet_to_json(ws, { defval: null }) as any[];
-
-        const results: ImportResult = {
-          total: data.length,
-          imported: 0,
-          ignored: 0,
-          invalidCpf: 0,
-          duplicates: 0
-        };
-
-        const findVal = (row: any, keys: string[]) => {
-          for (const key of keys) {
-            const found = Object.keys(row).find(k => k.toLowerCase().trim() === key.toLowerCase().trim());
-            if (found && row[found] !== undefined && row[found] !== null && row[found] !== '') return row[found];
-          }
-          return null;
-        };
-
-        const toStaging: any[] = [];
-        const fileName = file.name;
-        const sessionId = crypto.randomUUID();
-        const importTimestamp = new Date().toISOString();
-        const ignoredSellers = new Set<string>();
-
-        for (const row of data) {
-          const operacaoRaw = findVal(row, ['Operação', 'Operacao', 'op', 'cod op']);
-          const operacaoId = parseInt(String(operacaoRaw || '').replace(/\D/g, ''), 10);
-
-          const cpfRaw = findVal(row, ['CPF/CNPJ', 'CPF', 'cpf cliente']);
-          const cpfDigits = String(cpfRaw || '').replace(/\D/g, '');
-          if (!cpfDigits || isNaN(operacaoId) || operacaoId <= 0) {
-            results.ignored++;
-            continue;
-          }
-
-          const normalizedCpfDigits = cpfDigits.length <= 11 ? cpfDigits.padStart(11, '0') : cpfDigits;
-          const cpf = formatCPF(normalizedCpfDigits);
-          const isValidCpf = validateCPF(cpf);
-          if (!isValidCpf) {
-            results.invalidCpf++;
-          }
-
-          const vendedorRaw = String(findVal(row, ['Vendedor', 'Consultor']) || '').trim();
-          const code = vendedorRaw.split('-')[0].trim();
-          const sellerExists = code
-            ? vendedoresList.some(v => v.codigo.trim() === code || v.codigo.trim() === code.padStart(2, '0'))
-            : false;
-
-          if (!sellerExists) {
-            results.ignored++;
-            ignoredSellers.add(vendedorRaw || 'Vazio/Não Informado');
-            continue;
-          }
-
-          const restamRaw = findVal(row, ['Restam', 'Parcelas Restantes', 'Qtd Parcelas']);
-          const restamNum = restamRaw !== null ? parseInt(String(restamRaw), 10) : 0;
-
-          const codigoCobrancaRaw = findVal(row, ['Código Cobrança', 'Codigo Cobranca', 'Cod Cobranca', 'Conta de Cob.', 'Conta Cobranca']);
-          const codigoCobrancaNum = codigoCobrancaRaw !== null ? parseInt(String(codigoCobrancaRaw), 10) : null;
-
-          toStaging.push({
-            operacao: operacaoId,
-            vencimento: parseExcelDate(findVal(row, ['Vencimento', 'venc', 'data vencimento'])),
-            cpf,
-            nome_cliente: String(findVal(row, ['Nome', 'Nome Cliente', 'Cliente']) || '').trim(),
-            vendedor: vendedorRaw,
-            contrato: parseNumericValue(findVal(row, ['Contrato', 'Valor Contrato'])),
-            restam: isNaN(restamNum) ? 0 : restamNum,
-            coef: parseNumericValue(findVal(row, ['Coef', 'Coeficiente'])),
-            parcela_valor: parseNumericValue(findVal(row, ['Parcela', 'Vlr Parcela'])),
-            troco: parseNumericValue(findVal(row, ['Troco', 'Vlr Troco'])),
-            data_pagamento: parseExcelDate(findVal(row, ['Data Pagamento', 'Data Pgto', 'Dt Pagamento'])),
-            codigo_cobranca: codigoCobrancaNum !== null && !isNaN(codigoCobrancaNum) ? codigoCobrancaNum : null,
-            cod_fundo: String(findVal(row, ['Cód. Fundo', 'Cod. Fundo', 'Cod Fundo', 'Fundo']) || '').trim(),
-            convenio: String(findVal(row, ['Convênio', 'Convenio']) || '').trim(),
-            saldo: parseNumericValue(findVal(row, ['Saldo', 'Vlr Saldo'])),
-            nome_arquivo: fileName,
-            import_session_id: sessionId,
-            data_importacao: importTimestamp,
-            cpf_valido: isValidCpf
-          });
-        }
-
-        if (toStaging.length === 0) {
-          showAlert(
-            'Nenhum registro válido',
-            'Nenhum registro válido foi encontrado na planilha. Verifique as colunas e se os vendedores estão cadastrados.',
-            'danger'
-          );
-          setImporting(false);
-          if (fileInputRef.current) fileInputRef.current.value = '';
-          return;
-        }
-
-        const chunkSize = 500;
-        for (let i = 0; i < toStaging.length; i += chunkSize) {
-          const chunk = toStaging.slice(i, i + chunkSize);
-          const { error: stagingError } = await supabase
-            .from('metas_staging')
-            .insert(chunk);
-
-          if (stagingError) {
-            console.error('Erro ao enviar bloco para staging de metas:', stagingError);
-            throw stagingError;
-          }
-        }
-
-        const { data: procData, error: procError } = await supabase
-          .rpc('processar_importacao_metas', { p_session_id: sessionId });
-
-        if (procError) throw procError;
-
-        if (procData) {
-          results.imported = procData.imported;
-          results.duplicates = procData.duplicates;
-          results.ignored += procData.ignored;
-        }
-
-        let alertMessage = `Registros Importados: ${results.imported}\nRegistros Ignorados: ${results.ignored}\nCPFs Inválidos: ${results.invalidCpf}`;
-        if (ignoredSellers.size > 0) {
-          alertMessage += `\n\nOs registros dos seguintes vendedores não cadastrados foram ignorados:\n- ${Array.from(ignoredSellers).join('\n- ')}`;
-        }
-
-        setShowImportModal(false);
-        showAlert('Importação Concluída', alertMessage, 'success');
-        setPage(0);
-        fetchMetas();
-        fetchPainelMetas();
-      } catch (err: any) {
-        console.error('Erro ao processar arquivo de metas:', err);
-        showAlert('Erro', 'Erro ao processar o arquivo: ' + err.message, 'danger');
-      } finally {
-        setImporting(false);
-        if (fileInputRef.current) fileInputRef.current.value = '';
-      }
-    };
-    reader.readAsBinaryString(file);
-  };
-
   const totalPages = Math.ceil(total / PAGE_SIZE);
 
   return (
@@ -936,7 +633,7 @@ export default function MetasPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
             <h1 style={{ margin: 0 }}>Metas</h1>
-            <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerenciamento e importação de contratos de metas.</p>
+            <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Acompanhamento de contratos elegíveis para metas a partir da base de operações.</p>
           </div>
           <div style={{ display: 'flex', gap: '0.75rem' }}>
             <button
@@ -946,20 +643,6 @@ export default function MetasPage() {
               style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
             >
               <FileDown size={18} /> Exportar
-            </button>
-            <button
-              onClick={() => setShowHistoryModal(true)}
-              className="btn btn-secondary"
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-            >
-              <Clock size={18} /> Histórico
-            </button>
-            <button
-              onClick={() => setShowImportModal(true)}
-              className="btn btn-primary"
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-            >
-              <Upload size={18} /> Importar Metas
             </button>
           </div>
         </div>
@@ -1294,41 +977,6 @@ export default function MetasPage() {
           </div>
         </div>
 
-        {/* Bulk Actions Bar */}
-        {selectedIds.size > 0 && (
-          <div className="card animate-fade-in" style={{
-            marginBottom: '1.5rem',
-            padding: '0.75rem 1.25rem',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            backgroundColor: 'var(--color-primary-light)',
-            border: '1px solid var(--color-primary)',
-            width: '100%',
-            boxSizing: 'border-box'
-          }}>
-            <span style={{ fontWeight: 600, color: 'var(--color-primary)' }}>
-              {selectedIds.size} {selectedIds.size === 1 ? 'registro selecionado' : 'registros selecionados'}
-            </span>
-            <div style={{ display: 'flex', gap: '1rem' }}>
-              <button onClick={() => setSelectedIds(new Set())} className="btn btn-secondary" style={{ padding: '0.5rem 1rem' }}>Cancelar</button>
-              <button onClick={handleDeleteSelected} className="btn btn-danger" style={{ padding: '0.5rem 1rem' }}>Excluir Selecionados</button>
-            </div>
-          </div>
-        )}
-
-        {selectedIds.size === 0 && (search || filters.nome_arquivo || filters.data_inicio || filters.data_fim || filters.validez !== 'todos' || filters.vendedor !== 'todos' || filters.cliente_status !== 'todos') && total > 0 && (
-          <div style={{ marginBottom: '1.5rem', textAlign: 'right' }}>
-            <button
-              onClick={handleDeleteAllFiltered}
-              className="btn btn-danger"
-              style={{ fontSize: '0.8rem', padding: '0.5rem 1rem', background: 'transparent', color: 'var(--color-danger)', border: '1px solid var(--color-danger)' }}
-            >
-              <Trash2 size={14} /> Excluir todos os {total} resultados da busca
-            </button>
-          </div>
-        )}
-
         {/* Table */}
         <div className="card">
           {loading ? (
@@ -1337,57 +985,51 @@ export default function MetasPage() {
             <div style={{ textAlign: 'center', padding: '4rem', color: 'var(--color-text-muted)' }}>Nenhuma meta encontrada.</div>
           ) : (
             <>
-              <div className="table-wrapper">
-                <table className="table">
+              <style>{`
+                .metas-list-table {
+                  width: 100%;
+                  table-layout: fixed;
+                }
+                .metas-list-table th,
+                .metas-list-table td {
+                  padding: 0.65rem 0.4rem !important;
+                }
+              `}</style>
+              <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                <table className="table metas-list-table">
                   <thead>
                     <tr>
-                      <th style={{ width: '30px', paddingRight: '0' }}>
-                        <button
-                          onClick={toggleSelectAll}
-                          style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--color-primary)', display: 'flex', alignItems: 'center' }}
-                        >
-                          {selectedIds.size === metas.length && metas.length > 0 ? <CheckSquare size={16} /> : <Square size={16} />}
-                        </button>
-                      </th>
-                      <th style={{ paddingLeft: '0.5rem', width: '90px' }}>Operação</th>
-                      <th style={{ width: '100px' }}>Vencimento</th>
-                      <th style={{ width: '140px' }}>CPF</th>
-                      <th style={{ width: '100px', textAlign: 'center' }}>Cliente</th>
-                      <th style={{ width: '160px' }}>Vendedor</th>
-                      <th style={{ width: '90px' }}>Status CPF</th>
-                      <th style={{ width: '70px', textAlign: 'center' }}>Restam</th>
-                      <th style={{ width: '110px' }}>Parcela</th>
-                      <th style={{ width: '110px' }}>Saldo</th>
-                      <th style={{ width: '150px' }}>Importado em</th>
-                      <th style={{ width: '50px', textAlign: 'center' }}>Ações</th>
+                      <th style={{ paddingLeft: '0.5rem', width: '7%' }}>Contrato</th>
+                      <th style={{ width: '9%' }}>Vencimento</th>
+                      <th style={{ width: '14%' }}>CPF</th>
+                      <th style={{ width: '6%', textAlign: 'center' }}>Cliente</th>
+                      <th style={{ width: '14%' }}>Vendedor</th>
+                      <th style={{ width: '9%' }}>Status CPF</th>
+                      <th style={{ width: '6%', textAlign: 'center' }}>Restam</th>
+                      <th style={{ width: '9%' }}>Parcela</th>
+                      <th style={{ width: '9%' }}>Saldo</th>
+                      <th style={{ width: '12%' }}>Importado em</th>
+                      <th style={{ width: '5%', textAlign: 'center' }}>Ações</th>
                     </tr>
                   </thead>
                   <tbody>
                     {metas.map((m) => (
-                      <tr key={m.id} style={{ backgroundColor: selectedIds.has(m.id) ? 'var(--color-primary-light)' : 'transparent' }}>
-                        <td style={{ paddingRight: '0' }}>
-                          <button
-                            onClick={() => toggleSelectRow(m.id)}
-                            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--color-primary)', display: 'flex', alignItems: 'center' }}
-                          >
-                            {selectedIds.has(m.id) ? <CheckSquare size={16} /> : <Square size={16} />}
-                          </button>
-                        </td>
+                      <tr key={m.id}>
                         <td style={{ fontWeight: 600, color: 'var(--color-primary)', fontSize: '0.8rem', paddingLeft: '0.5rem' }}>{m.operacao}</td>
                         <td style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
                           {m.vencimento
                             ? new Date(m.vencimento + 'T12:00:00').toLocaleDateString('pt-BR')
                             : 'Sem Data'}
                         </td>
-                        <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                            {m.cpf}
+                        <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap', fontSize: '0.78rem', overflow: 'hidden' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.cpf}</span>
                             <button
                               onClick={() => {
                                 navigator.clipboard.writeText(m.cpf);
                                 showAlert('Copiado', 'CPF copiado para a área de transferência!', 'success');
                               }}
-                              style={{ background: 'transparent', border: 'none', padding: '0.25rem', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}
+                              style={{ background: 'transparent', border: 'none', padding: '0.15rem', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex', flexShrink: 0 }}
                               title="Copiar CPF"
                             >
                               <Copy size={12} />
@@ -1403,7 +1045,16 @@ export default function MetasPage() {
                             )}
                           </div>
                         </td>
-                        <td style={{ fontSize: '0.85rem' }}>
+                        <td
+                          style={{
+                            fontSize: '0.75rem',
+                            maxWidth: '150px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}
+                          title={getVendedorDisplay(m.vendedor)}
+                        >
                           {getVendedorDisplay(m.vendedor)}
                         </td>
                         <td>
@@ -1418,15 +1069,15 @@ export default function MetasPage() {
                         <td style={{ fontWeight: 600 }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(m.saldo || 0)}
                         </td>
-                        <td style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                            <Clock size={14} style={{ flexShrink: 0 }} />
-                            {new Date(m.data_importacao).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        <td style={{ fontSize: '0.74rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                            <Clock size={13} style={{ flexShrink: 0 }} />
+                            <span>{new Date(m.data_importacao).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
                           </div>
                         </td>
                         <td style={{ textAlign: 'center' }}>
                           <Link
-                            href={`/metas/${m.id}`}
+                            href={`/operacoes/${m.id}`}
                             className="btn btn-secondary"
                             style={{ padding: '0.3rem', background: 'transparent', border: 'none', color: 'var(--color-primary)', display: 'inline-flex' }}
                             title="Visualizar Detalhes"
@@ -1455,179 +1106,6 @@ export default function MetasPage() {
           )}
         </div>
       </div>
-
-      {/* Import Modal */}
-      {showImportModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100vw',
-          height: '100vh',
-          backgroundColor: 'rgba(0, 0, 0, 0.6)',
-          backdropFilter: 'blur(10px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: '1.5rem'
-        }}>
-          <div className="card animate-scale-up" style={{
-            width: '100%',
-            maxWidth: '520px',
-            padding: '0',
-            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
-            border: '1px solid rgba(255, 255, 255, 0.1)'
-          }}>
-            <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <FileSpreadsheet className="text-primary" /> Importar Metas
-              </h3>
-              <button onClick={() => { if (!importing) setShowImportModal(false); }} style={{ background: 'transparent', border: 'none', color: 'var(--color-text-muted)', cursor: 'pointer' }}>
-                <X size={20} />
-              </button>
-            </div>
-
-            <div style={{ padding: '2rem' }}>
-              {!importResult ? (
-                <div style={{ textAlign: 'center' }}>
-                  <div style={{
-                    border: '2px dashed var(--color-border)',
-                    borderRadius: 'var(--radius-lg)',
-                    padding: '3rem 2rem',
-                    backgroundColor: 'var(--color-bg-body)',
-                    cursor: importing ? 'wait' : 'pointer',
-                    transition: 'all 0.2s'
-                  }}
-                    onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--color-primary)'}
-                    onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--color-border)'}
-                    onClick={() => !importing && fileInputRef.current?.click()}
-                  >
-                    <Upload size={40} style={{ color: 'var(--color-primary)', marginBottom: '1rem' }} />
-                    <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>
-                      {importing ? 'Processando arquivo...' : 'Clique para selecionar o arquivo Excel'}
-                    </p>
-                    <p style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                      Modelo: metas.xlsx
-                    </p>
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      onChange={handleImport}
-                      accept=".xlsx, .xls"
-                      style={{ display: 'none' }}
-                    />
-                  </div>
-
-                  <div style={{ marginTop: '1.5rem', textAlign: 'left', backgroundColor: 'rgba(79,70,229,0.05)', padding: '1rem', borderRadius: 'var(--radius-md)', border: '1px solid rgba(79,70,229,0.1)' }}>
-                    <p style={{ fontSize: '0.8rem', color: 'var(--color-primary)', fontWeight: 600, marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <AlertCircle size={14} /> Campos esperados:
-                    </p>
-                    <p style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', margin: 0, lineHeight: 1.5 }}>
-                      Operação, Vencimento, CPF/CNPJ, Nome, Vendedor, Contrato, Restam, Coef, Parcela, Troco, Data Pagamento, Código Cobrança, Cód. Fundo, Convênio e Saldo.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '2rem', padding: '1rem', backgroundColor: 'var(--color-success-bg)', borderRadius: 'var(--radius-md)', color: 'var(--color-success)' }}>
-                    <CheckCircle2 size={24} />
-                    <div>
-                      <strong style={{ display: 'block' }}>Importação Concluída</strong>
-                      <span style={{ fontSize: '0.875rem' }}>O processamento do arquivo foi finalizado.</span>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => { setShowImportModal(false); setImportResult(null); }}
-                    className="btn btn-primary"
-                    style={{ width: '100%' }}
-                  >
-                    Fechar Resumo
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* History Modal */}
-      {showHistoryModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '1.5rem' }}>
-          <div className="card animate-scale-up" style={{ width: '100%', maxWidth: '700px', padding: '0', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <Clock className="text-primary" /> Histórico de Importações
-              </h3>
-              <button onClick={() => setShowHistoryModal(false)} style={{ background: 'transparent', border: 'none', color: 'var(--color-text-muted)', cursor: 'pointer' }}>
-                <X size={20} />
-              </button>
-            </div>
-            <div style={{ padding: '1.5rem', overflowY: 'auto', flexGrow: 1 }}>
-              {history.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--color-text-muted)' }}>Nenhuma importação encontrada.</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                  {history.map((h, i) => (
-                    <div key={i} className="card" style={{ padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--color-bg-body)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                        <div style={{ backgroundColor: 'var(--color-primary-light)', padding: '0.75rem', borderRadius: 'var(--radius-md)', color: 'var(--color-primary)' }}>
-                          <FileSpreadsheet size={24} />
-                        </div>
-                        <div>
-                          <strong style={{ display: 'block', fontSize: '1rem' }}>{h.nome_arquivo || 'Sem nome'}</strong>
-                          <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                            <Calendar size={12} /> {new Date(h.data_importacao).toLocaleString()} • <Database size={12} /> {h.total_registros} registros
-                          </span>
-                        </div>
-                      </div>
-                      <button
-                        className="btn btn-danger"
-                        style={{ padding: '0.5rem 1rem', fontSize: '0.875rem' }}
-                        disabled={deleting === `${h.nome_arquivo}-${h.data_importacao}`}
-                        onClick={() => setShowConfirmDelete(h)}
-                      >
-                        {deleting === `${h.nome_arquivo}-${h.data_importacao}` ? 'Excluindo...' : 'Excluir'}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid var(--color-border)', textAlign: 'right' }}>
-              <button onClick={() => setShowHistoryModal(false)} className="btn btn-secondary">Fechar</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Confirmation Modal */}
-      {showConfirmDelete && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(5px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10000, padding: '1.5rem' }}>
-          <div className="card" style={{ width: '100%', maxWidth: '400px', padding: '2rem', textAlign: 'center' }}>
-            <div style={{ backgroundColor: 'var(--color-danger-bg)', color: 'var(--color-danger)', width: '60px', height: '60px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem' }}>
-              <AlertCircle size={32} />
-            </div>
-            <h3 style={{ marginBottom: '1rem' }}>Excluir Importação?</h3>
-            <p style={{ color: 'var(--color-text-muted)', marginBottom: '2rem', fontSize: '0.95rem', lineHeight: '1.5' }}>
-              Tem certeza que deseja excluir todos os <strong>{showConfirmDelete.total_registros} registros</strong> do arquivo
-              <br /><strong>&quot;{showConfirmDelete.nome_arquivo}&quot;</strong>?
-              <br /><small>Importado em {new Date(showConfirmDelete.data_importacao).toLocaleString()}</small>
-            </p>
-            <div style={{ display: 'flex', gap: '1rem' }}>
-              <button onClick={() => setShowConfirmDelete(null)} className="btn btn-secondary" style={{ flex: 1 }}>Cancelar</button>
-              <button
-                onClick={handleDeleteImport}
-                className="btn btn-danger"
-                style={{ flex: 1 }}
-                disabled={deleting !== null}
-              >
-                {deleting ? 'Excluindo...' : 'Sim, Excluir'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <ConfirmModal
         isOpen={notification.isOpen}

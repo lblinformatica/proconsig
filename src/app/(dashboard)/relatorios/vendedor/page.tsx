@@ -20,6 +20,7 @@ import {
   Target
 } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { fetchMetasFromOperacoes } from '@/lib/metasFromOperacoes';
 
 interface ContratoConfronto {
   operacao: string;
@@ -180,12 +181,9 @@ export default function RelatorioVendedorPage() {
         return { formatted: clean, codigo: clean };
       };
 
-      // 2. Buscar todas as metas e todas as vendas
+      // 2. Buscar todas as metas (derivadas de operacoes + coeficientes) e todas as vendas
       const [allMetas, allVendas] = await Promise.all([
-        fetchAllRows(
-          'metas',
-          'operacao, vencimento, cpf, nome_cliente, vendedor, contrato, restam, parcela_valor, cod_fundo, convenio, saldo'
-        ),
+        fetchMetasFromOperacoes(),
         fetchAllRows(
           'vendas',
           'id, venda_id, cpf, codigo_operacao, contrato, operacao, corretor, valor, abat, status, created_at'

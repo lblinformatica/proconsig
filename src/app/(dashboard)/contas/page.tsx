@@ -117,6 +117,7 @@ export default function ContasPage() {
       .schema(DB_SCHEMA)
       .from('contas')
       .select('*')
+      .order('empresa_ativacao', { ascending: true })
       .order('grupo', { ascending: true })
       .order('conta_ativacao', { ascending: true });
 

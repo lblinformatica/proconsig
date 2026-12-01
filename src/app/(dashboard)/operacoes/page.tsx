@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { formatGrupoLabel } from '@/lib/formatters';
 import {
   Search,
@@ -108,6 +108,10 @@ export default function OperacoesPage() {
   const getVendedorDisplay = (vendedorStr: string) => {
     if (!vendedorStr) return '-';
     const clean = vendedorStr.trim().toUpperCase();
+    if (clean.includes('-')) {
+      const code = clean.split('-')[0].trim();
+      if (vendedoresMap[code]) return vendedoresMap[code];
+    }
     return vendedoresMap[clean] || vendedorStr;
   };
   const [page, setPage] = useState(0);
@@ -209,8 +213,9 @@ export default function OperacoesPage() {
       const sellerObj = vendedoresList.find(v => v.id === filters.vendedor);
       if (sellerObj) {
         const name = sellerObj.nome.trim().toUpperCase();
-        const formatted = `${sellerObj.codigo} - ${sellerObj.nome}`.trim().toUpperCase();
-        query = query.or(`vendedor.eq."${name}",vendedor.eq."${formatted}"`);
+        const code = sellerObj.codigo.trim().toUpperCase();
+        const formatted = `${code} - ${name}`;
+        query = query.or(`vendedor.eq."${name}",vendedor.eq."${formatted}",vendedor.eq."${code}",vendedor.ilike."${code} - %"`);
       }
     }
 
@@ -319,8 +324,9 @@ export default function OperacoesPage() {
           const sellerObj = vendedoresList.find(v => v.id === filters.vendedor);
           if (sellerObj) {
             const name = sellerObj.nome.trim().toUpperCase();
-            const formatted = `${sellerObj.codigo} - ${sellerObj.nome}`.trim().toUpperCase();
-            query = query.or(`vendedor.eq."${name}",vendedor.eq."${formatted}"`);
+            const code = sellerObj.codigo.trim().toUpperCase();
+            const formatted = `${code} - ${name}`;
+            query = query.or(`vendedor.eq."${name}",vendedor.eq."${formatted}",vendedor.eq."${code}",vendedor.ilike."${code} - %"`);
           }
         }
 
@@ -804,13 +810,13 @@ export default function OperacoesPage() {
                           {selectedIds.size === operacoes.length && operacoes.length > 0 ? <CheckSquare size={16} /> : <Square size={16} />}
                         </button>
                       </th>
-                      <th style={{ paddingLeft: '0.5rem', width: '80px' }}>Contrato</th>
-                      <th style={{ width: '100px' }}>Vencimento</th>
-                      <th style={{ width: '140px' }}>CPF</th>
-                      <th style={{ width: '120px', textAlign: 'center' }}>Cliente</th>
-                      <th style={{ width: '150px' }}>Vendedor</th>
+                      <th style={{ paddingLeft: '0.5rem', width: '50px' }}>Contrato</th>
+                      <th style={{ width: '50px' }}>Vencimento</th>
+                      <th style={{ width: '100px' }}>CPF</th>
+                      <th style={{ width: '100px', textAlign: 'center' }}>Cliente</th>
+                      <th style={{ width: '190px' }}>Vendedor</th>
                       <th style={{ width: '90px' }}>Status CPF</th>
-                      <th style={{ width: '70px' }}>Grupo</th>
+                      <th style={{ width: '150px' }}>Grupo</th>
                       <th style={{ width: '110px' }}>Valor</th>
                       <th style={{ width: '150px' }}>Importado em</th>
                       <th style={{ width: '50px', textAlign: 'center' }}>Ações</th>
@@ -861,7 +867,16 @@ export default function OperacoesPage() {
                             )}
                           </div>
                         </td>
-                        <td style={{ fontSize: '0.85rem' }}>
+                        <td
+                          style={{
+                            fontSize: '0.75rem',
+                            maxWidth: '170px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}
+                          title={getVendedorDisplay(op.vendedor)}
+                        >
                           {getVendedorDisplay(op.vendedor)}
                         </td>
 
@@ -870,7 +885,9 @@ export default function OperacoesPage() {
                             {op.cpf_valido ? 'Válido' : 'Inválido'}
                           </span>
                         </td>
-                        <td>{formatGrupoLabel(op.grupo)}</td>
+                        <td style={{ fontSize: '0.85rem' }}>
+                          {formatGrupoLabel(op.grupo)}
+                        </td>
                         <td style={{ fontWeight: 600 }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(op.valor)}
                         </td>

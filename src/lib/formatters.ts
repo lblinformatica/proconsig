@@ -52,5 +52,5 @@ export function formatGrupoLabel(grupo: string | number | null | undefined, nome
   if (grupo === null || grupo === undefined || String(grupo).trim() === '') return '-';
   const gStr = String(grupo).trim();
   const nome = (nomeGrupo && nomeGrupo.trim()) || DEFAULT_GRUPO_NOMES[gStr] || '';
-  return nome ? `Grupo ${gStr} - ${nome}` : `Grupo ${gStr}`;
+  return nome ? `${gStr} - ${nome}` : `${gStr}`;
 }

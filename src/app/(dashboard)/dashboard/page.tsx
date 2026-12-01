@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { formatGrupoLabel } from '@/lib/formatters';
 import { getCampaignPeriod, calcularDiasUteisPeriodo } from '@/lib/campanha';
+import { fetchMetasFromOperacoes } from '@/lib/metasFromOperacoes';
 import { FileText, Clock, CheckCircle, Users, TrendingUp, ShieldCheck, Database, History, ChevronRight, BarChart3, AlertCircle, Info, Target } from 'lucide-react';
 
 interface Venda {
@@ -136,7 +137,7 @@ export default function DashboardPage() {
         supabase.rpc('get_import_history').limit(5),
         supabase.schema(DB_SCHEMA).from('clientes').select('id', { count: 'exact', head: true }),
         supabase.schema(DB_SCHEMA).from('campanha_metas').select('dias_uteis').eq('id', 1).maybeSingle(),
-        fetchAllRows('metas', 'operacao, vendedor, contrato'),
+        fetchMetasFromOperacoes(),
         fetchAllRows('vendas', 'codigo_operacao, contrato, valor, status')
       ]);
 

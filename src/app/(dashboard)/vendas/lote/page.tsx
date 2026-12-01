@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { validateCPF, formatCPF, formatAgencia } from '@/lib/cpf';
 import { ConfirmModal } from '@/components/ConfirmModal';
-import { getPrazoByCoef, Coeficiente } from '@/lib/coeficientes';
+import { getPrazoByCoef, getMinParcelasRefinByCoef, Coeficiente } from '@/lib/coeficientes';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const fs = { display: 'block', marginBottom: '0.5rem', fontWeight: 500, fontSize: '0.85rem' } as const;
@@ -630,6 +630,19 @@ export default function NovaVendaLote() {
       setSelectedOpIds([]);
     } else {
       setSelectedOpIds(allOpenIds);
+      const contratosExcedidos = contratosAgrupados.filter(c => {
+        const minParcelas = getMinParcelasRefinByCoef(c.coef, coeficientesList);
+        return minParcelas !== null && minParcelas > 0 && c.parcelasAbertas.length > minParcelas;
+      });
+      if (contratosExcedidos.length > 0) {
+        const detalhes = contratosExcedidos
+          .map(c => `Contrato ${c.operacao} (${c.parcelasAbertas.length} selecionadas / máx. ${getMinParcelasRefinByCoef(c.coef, coeficientesList)})`)
+          .join(', ');
+        showAlert(
+          'Parcelas Não Elegíveis Para Refinanciamento',
+          `A quantidade de parcelas selecionadas excede o mínimo de parcelas refinanciáveis configurado na tabela de coeficientes: ${detalhes}.`
+        );
+      }
     }
   };
 
@@ -642,11 +655,32 @@ export default function NovaVendaLote() {
       setSelectedOpIds(prev => prev.filter(id => !openIds.includes(id)));
     } else {
       setSelectedOpIds(prev => Array.from(new Set([...prev, ...openIds])));
+      const minParcelas = getMinParcelasRefinByCoef(contrato.coef, coeficientesList);
+      if (minParcelas !== null && minParcelas > 0 && openIds.length > minParcelas) {
+        showAlert(
+          'Parcelas Não Elegíveis Para Refinanciamento',
+          `No contrato ${contrato.operacao}, a quantidade de parcelas selecionadas (${openIds.length}) é maior que o mínimo de parcelas refinanciáveis (${minParcelas}) configurado na tabela de coeficientes.`
+        );
+      }
     }
   };
 
   const handleToggleParcela = (id: number) => {
+    const isAdding = !selectedOpIds.includes(id);
     setSelectedOpIds(prev => (prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]));
+    if (isAdding) {
+      const contrato = contratosAgrupados.find(c => c.parcelasAbertas.some(p => p.id === id));
+      if (contrato) {
+        const novaQtd = contrato.parcelasSelecionadas.length + 1;
+        const minParcelas = getMinParcelasRefinByCoef(contrato.coef, coeficientesList);
+        if (minParcelas !== null && minParcelas > 0 && novaQtd > minParcelas) {
+          showAlert(
+            'Parcelas Não Elegíveis Para Refinanciamento',
+            `No contrato ${contrato.operacao}, a quantidade de parcelas selecionadas (${novaQtd}) é maior que o mínimo de parcelas refinanciáveis (${minParcelas}) configurado na tabela de coeficientes.`
+          );
+        }
+      }
+    }
   };
 
   const getInicioContrato = (c: ContratoAgrupado): { mes: string; ano: string } => {
@@ -934,6 +968,19 @@ export default function NovaVendaLote() {
       return showAlert(
         'Prazo não identificado',
         `O contrato ${contratoSemPrazo.operacao} possui valores que não correspondem a nenhum prazo na tabela de coeficientes.`
+      );
+    }
+
+    // Validar mínimo de parcelas refinanciáveis de cada contrato selecionado
+    const contratoExcedido = contratosSelecionados.find(c => {
+      const minParcelas = getMinParcelasRefinByCoef(c.coef, coeficientesList);
+      return minParcelas !== null && minParcelas > 0 && c.parcelasSelecionadas.length > minParcelas;
+    });
+    if (contratoExcedido) {
+      const minParcelas = getMinParcelasRefinByCoef(contratoExcedido.coef, coeficientesList);
+      return showAlert(
+        'Parcelas Não Elegíveis Para Refinanciamento',
+        `Não é possível gravar o lote: no contrato ${contratoExcedido.operacao}, a quantidade de parcelas selecionadas (${contratoExcedido.parcelasSelecionadas.length}) é maior que o mínimo de parcelas refinanciáveis (${minParcelas}) configurado na tabela de coeficientes.`
       );
     }
 

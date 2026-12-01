@@ -8,6 +8,7 @@ import { ArrowLeft, CheckCircle2, Search, AlertTriangle, UserPlus, Info, ListFil
 import { validateCPF, formatCPF, formatAgencia } from '@/lib/cpf';
 import { formatGrupoLabel } from '@/lib/formatters';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { getMinParcelasRefinByCoef } from '@/lib/coeficientes';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const fs = { display: 'block', marginBottom: '0.5rem', fontWeight: 500, fontSize: '0.85rem' } as const;
@@ -372,6 +373,18 @@ export default function NovaVenda() {
     return parcelasExibidas.length > 0 && selectedOpIds.length === parcelasExibidas.length;
   }, [parcelasExibidas, selectedOpIds]);
 
+  const checkMinParcelasRefin = (qtdSelecionadas: number) => {
+    const coefNum = parseFloat(String(form.coef || '').replace(',', '.')) || 0;
+    if (!coefNum || qtdSelecionadas <= 0) return;
+    const minParcelas = getMinParcelasRefinByCoef(coefNum, coeficientesList);
+    if (minParcelas !== null && minParcelas > 0 && qtdSelecionadas > minParcelas) {
+      showAlert(
+        'Parcelas Não Elegíveis Para Refinanciamento',
+        `A quantidade de parcelas selecionadas (${qtdSelecionadas}) é maior que o mínimo de parcelas refinanciáveis (${minParcelas}) configurado na tabela de coeficientes.`
+      );
+    }
+  };
+
   const handleSelectAll = () => {
     const newSelected = isAllSelected
       ? []
@@ -384,6 +397,10 @@ export default function NovaVenda() {
       ...f,
       saldo: newLiquido > 0 ? newLiquido.toFixed(2).replace('.', ',') : '0,00'
     }));
+
+    if (!isAllSelected) {
+      checkMinParcelasRefin(newSelected.length);
+    }
   };
 
   useEffect(() => {
@@ -794,16 +811,20 @@ export default function NovaVenda() {
   };
 
   const toggleOpSelection = (id: number) => {
-    setSelectedOpIds(prev => {
-      const newSelected = prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id];
-      const selecionadas = parcelasExibidas.filter(p => newSelected.includes(p.id));
-      const newLiquido = selecionadas.reduce((acc, curr) => acc + curr.valorComDesconto, 0);
-      setForm(f => ({
-        ...f,
-        saldo: newLiquido > 0 ? newLiquido.toFixed(2).replace('.', ',') : '0,00'
-      }));
-      return newSelected;
-    });
+    const isAdding = !selectedOpIds.includes(id);
+    const newSelected = isAdding ? [...selectedOpIds, id] : selectedOpIds.filter(i => i !== id);
+    setSelectedOpIds(newSelected);
+
+    const selecionadas = parcelasExibidas.filter(p => newSelected.includes(p.id));
+    const newLiquido = selecionadas.reduce((acc, curr) => acc + curr.valorComDesconto, 0);
+    setForm(f => ({
+      ...f,
+      saldo: newLiquido > 0 ? newLiquido.toFixed(2).replace('.', ',') : '0,00'
+    }));
+
+    if (isAdding) {
+      checkMinParcelasRefin(newSelected.length);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -840,6 +861,17 @@ export default function NovaVenda() {
 
     if (!form.prazo) {
       return showAlert('Prazo não identificado', 'Os valores informados não correspondem a nenhum prazo em nossa tabela de coeficientes. Por favor, revise os valores de Contrato e Parcela.');
+    }
+
+    if (form.operacao === 'REFIN' && selectedOpIds.length > 0) {
+      const coefNum = parseFloat(String(form.coef || '').replace(',', '.')) || 0;
+      const minParcelas = getMinParcelasRefinByCoef(coefNum, coeficientesList);
+      if (minParcelas !== null && minParcelas > 0 && selectedOpIds.length > minParcelas) {
+        return showAlert(
+          'Parcelas Não Elegíveis Para Refinanciamento',
+          `Não é possível gravar a venda: a quantidade de parcelas selecionadas (${selectedOpIds.length}) é maior que o mínimo de parcelas refinanciáveis (${minParcelas}) configurado na tabela de coeficientes.`
+        );
+      }
     }
 
     setLoading(true);

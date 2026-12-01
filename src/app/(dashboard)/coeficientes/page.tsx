@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { Edit2, Trash2, Search, Plus, Percent, Check, X } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { useRouter } from 'next/navigation';
@@ -22,6 +22,7 @@ export default function CoeficientesPage() {
     prazo: '',
     coef_min: '',
     coef_max: '',
+    min_parcelas_refin: '',
     ativo: true
   });
   const [formError, setFormError] = useState('');
@@ -119,6 +120,7 @@ export default function CoeficientesPage() {
       prazo: '',
       coef_min: '',
       coef_max: '',
+      min_parcelas_refin: '',
       ativo: true
     });
     setFormError('');
@@ -131,6 +133,7 @@ export default function CoeficientesPage() {
       prazo: String(item.prazo),
       coef_min: String(item.coef_min).replace('.', ','),
       coef_max: String(item.coef_max).replace('.', ','),
+      min_parcelas_refin: item.min_parcelas_refin !== null && item.min_parcelas_refin !== undefined ? String(item.min_parcelas_refin) : '',
       ativo: item.ativo
     });
     setFormError('');
@@ -150,6 +153,7 @@ export default function CoeficientesPage() {
     const prazoNum = parseInt(form.prazo, 10);
     const minNum = parseNumber(form.coef_min);
     const maxNum = parseNumber(form.coef_max);
+    const minParcelasNum = form.min_parcelas_refin.trim() ? parseInt(form.min_parcelas_refin.trim(), 10) : null;
 
     if (isNaN(prazoNum) || prazoNum <= 0) {
       setFormError('Informe um prazo válido (número inteiro maior que 0).');
@@ -177,6 +181,7 @@ export default function CoeficientesPage() {
             prazo: prazoNum,
             coef_min: minNum,
             coef_max: maxNum,
+            min_parcelas_refin: minParcelasNum,
             ativo: form.ativo,
             updated_at: new Date().toISOString()
           })
@@ -193,6 +198,7 @@ export default function CoeficientesPage() {
             prazo: prazoNum,
             coef_min: minNum,
             coef_max: maxNum,
+            min_parcelas_refin: minParcelasNum,
             ativo: form.ativo
           });
 
@@ -343,6 +349,20 @@ export default function CoeficientesPage() {
                   </div>
                 </div>
 
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' }}>
+                    Mínimo de Parcelas Refinanciáveis
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={form.min_parcelas_refin}
+                    onChange={e => setForm(f => ({ ...f, min_parcelas_refin: e.target.value.replace(/\D/g, '') }))}
+                    placeholder="Ex: 4"
+                    style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', border: '1px solid var(--color-border)' }}
+                  />
+                </div>
+
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
                   <input
                     type="checkbox"
@@ -432,6 +452,7 @@ export default function CoeficientesPage() {
                     <th style={{ textAlign: 'left' }}>Coeficiente Mínimo</th>
                     <th style={{ textAlign: 'left' }}>Coeficiente Máximo</th>
                     <th style={{ textAlign: 'left' }}>Faixa de Aplicação</th>
+                    <th style={{ textAlign: 'center' }}>Mínimo Parcelas Refinanciamento</th>
                     <th style={{ textAlign: 'center' }}>Status</th>
                     <th style={{ textAlign: 'right' }}>Ações</th>
                   </tr>
@@ -450,6 +471,9 @@ export default function CoeficientesPage() {
                       </td>
                       <td style={{ fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
                         {Number(item.coef_min).toFixed(4).replace('.', ',')} até {Number(item.coef_max).toFixed(4).replace('.', ',')}
+                      </td>
+                      <td style={{ textAlign: 'center', fontWeight: 600, fontSize: '0.9rem' }}>
+                        {item.min_parcelas_refin ?? '-'}
                       </td>
                       <td style={{ textAlign: 'center' }}>
                         <button
