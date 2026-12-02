@@ -43,7 +43,7 @@ export default function DashboardPage() {
   const [vendedoresProduction, setVendedoresProduction] = useState<any[]>([]);
   const [totalSalesMonth, setTotalSalesMonth] = useState(0);
 
-  type RecentVendaSortField = 'cliente' | 'operacao' | 'valor' | 'status';
+  type RecentVendaSortField = 'cliente' | 'cpf' | 'operacao' | 'valor' | 'status';
   const [sortField, setSortField] = useState<RecentVendaSortField | null>(null);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
 
@@ -63,6 +63,8 @@ export default function DashboardPage() {
         switch (sortField) {
           case 'cliente':
             return dir * (a.clientes?.nome || '').localeCompare(b.clientes?.nome || '', 'pt-BR');
+          case 'cpf':
+            return dir * (a.cpf || '').localeCompare(b.cpf || '', 'pt-BR');
           case 'operacao':
             return dir * (a.operacao || '').localeCompare(b.operacao || '', 'pt-BR');
           case 'valor':
@@ -871,35 +873,62 @@ export default function DashboardPage() {
           {recentVendas.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--color-text-muted)' }}>Nenhuma venda encontrada no período.</div>
           ) : (
-            <div className="table-wrapper">
-              <table className="table table-sm">
-                <thead>
-                  <tr>
-                    <SortableTh label="Cliente" field="cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
-                    <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
-                    <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
-                    <SortableTh label="Status" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedRecentVendas.map((v) => (
-                    <tr key={v.id}>
-                      <td>
-                        <div style={{ fontWeight: 500 }}>{v.clientes?.nome || 'N/A'}</div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)' }}>{v.cpf}</div>
-                      </td>
-                      <td>{v.operacao}</td>
-                      <td style={{ fontWeight: 600 }}>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.valor || 0)}</td>
-                      <td>
-                        <span className={`badge ${v.status?.toLowerCase() === 'aprovado' ? 'badge-success' : v.status?.toLowerCase() === 'rejeitado' ? 'badge-danger' : 'badge-warning'}`} style={{ fontSize: '0.65rem' }}>
-                          {v.status}
-                        </span>
-                      </td>
+            <>
+              <style>{`
+                .dashboard-vendas-table {
+                  width: 100%;
+                  border-collapse: collapse;
+                }
+                .dashboard-vendas-table th,
+                .dashboard-vendas-table td {
+                  padding: 0.5rem 0.5rem !important;
+                  font-size: 0.78rem !important;
+                }
+              `}</style>
+              <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                <table className="table dashboard-vendas-table">
+                  <thead>
+                    <tr>
+                      <SortableTh label="Cliente" field="cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="260px" />
+                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="135px" />
+                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="110px" />
+                      <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="120px" />
+                      <SortableTh label="Status" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="110px" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {sortedRecentVendas.map((v) => (
+                      <tr key={v.id}>
+                        <td
+                          style={{
+                            fontWeight: 500,
+                            maxWidth: '260px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}
+                          title={v.clientes?.nome || 'N/A'}
+                        >
+                          {v.clientes?.nome || 'N/A'}
+                        </td>
+                        <td style={{ fontFamily: 'monospace', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                          {v.cpf}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{v.operacao}</td>
+                        <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.valor || 0)}
+                        </td>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <span className={`badge ${v.status?.toLowerCase() === 'aprovado' ? 'badge-success' : v.status?.toLowerCase() === 'rejeitado' ? 'badge-danger' : 'badge-warning'}`} style={{ fontSize: '0.68rem' }}>
+                            {v.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
 
