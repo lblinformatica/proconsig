@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, Fragment } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -1427,19 +1427,19 @@ export default function NovaVendaLote() {
                               Parcelas
                             </th>
                             <th style={{ backgroundColor: 'var(--color-bg-surface-hover)', borderBottom: '2px solid var(--color-border)', textAlign: 'center' }}>
-                              Operação / Contrato
+                              Operação
                             </th>
                             <th style={{ backgroundColor: 'var(--color-bg-surface-hover)', borderBottom: '2px solid var(--color-border)', textAlign: 'center' }}>
                               Grupo
                             </th>
                             <th style={{ backgroundColor: 'var(--color-bg-surface-hover)', borderBottom: '2px solid var(--color-border)', textAlign: 'right' }}>
-                              Vr. Contrato (R$)
+                              Valor Contrato (R$)
                             </th>
                             <th style={{ backgroundColor: 'var(--color-bg-surface-hover)', borderBottom: '2px solid var(--color-border)', textAlign: 'right' }}>
                               Parcela (R$)
                             </th>
                             <th style={{ backgroundColor: 'var(--color-bg-surface-hover)', borderBottom: '2px solid var(--color-border)', textAlign: 'center' }}>
-                              Qtd. Parcelas
+                              Quantidade Parcelas
                             </th>
                             <th style={{ backgroundColor: 'var(--color-bg-surface-hover)', borderBottom: '2px solid var(--color-border)', textAlign: 'right' }}>
                               Soma Bruta (R$)
@@ -1495,9 +1495,9 @@ export default function NovaVendaLote() {
                                         display: 'inline-flex',
                                         alignItems: 'center',
                                         justifyContent: 'center',
-                                        width: '26px',
-                                        height: '26px',
-                                        borderRadius: '6px',
+                                        width: '15px',
+                                        height: '15px',
+                                        borderRadius: '1px',
                                         border: '1px solid var(--color-primary)',
                                         backgroundColor: isExpanded ? 'var(--color-primary)' : 'transparent',
                                         color: isExpanded ? '#fff' : 'var(--color-primary)',
