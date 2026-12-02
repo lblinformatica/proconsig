@@ -29,7 +29,7 @@ function VendasListContent() {
   const [sumModalData, setSumModalData] = useState<{ cpf: string; name: string; vendas: any[]; total: number } | null>(null);
   const [loadingSumModal, setLoadingSumModal] = useState(false);
 
-  type VendaSortField = 'codigo_operacao' | 'created_at' | 'cpf' | 'operacao' | 'valor' | 'parcela' | 'abat' | 'corretor' | 'status';
+  type VendaSortField = 'codigo_operacao' | 'created_at' | 'cliente' | 'cpf' | 'operacao' | 'valor' | 'parcela' | 'abat' | 'corretor' | 'status';
   const [sortField, setSortField] = useState<VendaSortField | null>('created_at');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
 
@@ -155,11 +155,13 @@ function VendasListContent() {
       selectFields = '*, usuarios!created_by(nome), clientes!inner(nome)';
     }
 
+    const orderCol = sortField === 'cliente' ? 'clientes(nome)' : (sortField || 'created_at');
+
     let query = supabase
       .schema(DB_SCHEMA)
       .from('vendas')
       .select(selectFields, { count: 'exact' })
-      .order(sortField || 'created_at', { ascending: sortField ? sortDirection === 'asc' : false })
+      .order(orderCol, { ascending: sortField ? sortDirection === 'asc' : false })
       .range(from, to);
 
     // Separar Vendas Avulsas de Vendas em Lote
@@ -483,7 +485,7 @@ function VendasListContent() {
                 }
                 .vendas-report-table th,
                 .vendas-report-table td {
-                  padding: 0.5rem 0.45rem !important;
+                  padding: 0.45rem 0.35rem !important;
                   font-size: 0.78rem !important;
                 }
               `}</style>
@@ -491,17 +493,17 @@ function VendasListContent() {
                 <table className="table vendas-report-table">
                   <thead>
                     <tr>
-                      <SortableTh label="Contrato" field="codigo_operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="85px" />
-                      <SortableTh label="Data" field="created_at" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="120px" />
-                      <th style={{ width: '190px', whiteSpace: 'nowrap' }}>Cliente</th>
-                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="125px" />
-                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="85px" />
-                      <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="90px" />
-                      <SortableTh label="Parcela" field="parcela" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="85px" />
-                      <SortableTh label="Líquido" field="abat" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="90px" />
-                      <SortableTh label="Vendedor" field="corretor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="135px" />
-                      <SortableTh label="Pago" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="65px" />
-                      <th style={{ textAlign: 'right', whiteSpace: 'nowrap', width: '125px' }}>Ações</th>
+                      <SortableTh label="Contrato" field="codigo_operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="80px" />
+                      <SortableTh label="Data" field="created_at" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="115px" />
+                      <SortableTh label="Cliente" field="cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="165px" />
+                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="120px" />
+                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="80px" />
+                      <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="85px" />
+                      <SortableTh label="Parcela" field="parcela" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="80px" />
+                      <SortableTh label="Líquido" field="abat" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="85px" />
+                      <SortableTh label="Vendedor" field="corretor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="120px" />
+                      <SortableTh label="Pago" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="60px" />
+                      <th style={{ textAlign: 'right', whiteSpace: 'nowrap', width: '115px' }}>Ações</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -513,7 +515,7 @@ function VendasListContent() {
                           style={{
                             fontWeight: 600,
                             textTransform: 'uppercase',
-                            maxWidth: '190px',
+                            maxWidth: '165px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis'
@@ -547,7 +549,7 @@ function VendasListContent() {
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatLiquido(v.abat)}</td>
                         <td
                           style={{
-                            maxWidth: '135px',
+                            maxWidth: '120px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis'
