@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SortableTh } from '@/components/SortableTh';
 import { Pagination } from '@/components/Pagination';
@@ -400,7 +400,7 @@ export default function BaixasPage() {
               <Search size={18} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
               <input
                 type="text"
-                placeholder="Buscar por nome, CPF ou operação..."
+                placeholder="Buscar por nome ou CPF..."
                 value={search}
                 onChange={handleSearchChange}
                 className="input"

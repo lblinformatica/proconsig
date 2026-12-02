@@ -485,7 +485,7 @@ function VendasListContent() {
                 }
                 .vendas-report-table th,
                 .vendas-report-table td {
-                  padding: 0.45rem 0.35rem !important;
+                  padding: 0.5rem 0.5rem !important;
                   font-size: 0.78rem !important;
                 }
               `}</style>

@@ -1046,7 +1046,7 @@ export default function RelatorioVendedorPage() {
                 }
                 .vendedor-report-table th,
                 .vendedor-report-table td {
-                  padding: 0.65rem 0.5rem !important;
+                  padding: 0.5rem 0.5rem !important;
                   font-size: 0.78rem !important;
                 }
               `}</style>
@@ -1075,7 +1075,6 @@ export default function RelatorioVendedorPage() {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '0.3rem',
-                                fontSize: '0.85rem',
                                 fontWeight: 700,
                                 textTransform: 'capitalize',
                                 letterSpacing: '0.03em',
@@ -1090,7 +1089,6 @@ export default function RelatorioVendedorPage() {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '0.3rem',
-                                fontSize: '0.85rem',
                                 fontWeight: 700,
                                 textTransform: 'capitalize',
                                 letterSpacing: '0.03em',

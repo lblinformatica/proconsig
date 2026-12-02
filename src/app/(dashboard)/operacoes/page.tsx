@@ -821,7 +821,7 @@ export default function OperacoesPage() {
                 }
                 .operacoes-report-table th,
                 .operacoes-report-table td {
-                  padding: 0.30rem 0.4rem !important;
+                  padding: 0.5rem 0.5rem !important;
                   font-size: 0.78rem !important;
                 }
               `}</style>

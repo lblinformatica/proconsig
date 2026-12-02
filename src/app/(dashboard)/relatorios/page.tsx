@@ -1368,7 +1368,7 @@ export default function RelatoriosPage() {
           }
           .relatorio-vendas-table th,
           .relatorio-vendas-table td {
-            padding: 0.5rem 0.45rem !important;
+            padding: 0.5rem 0.5rem !important;
             font-size: 0.78rem !important;
           }
         `}</style>
@@ -1494,7 +1494,13 @@ export default function RelatoriosPage() {
         message={modalError}
         onConfirm={() => setModalError('')}
         confirmText="Entendi"
-        confirmType="primary"
+        confirmType={
+          modalError.toLowerCase().includes('erro') || modalError.toLowerCase().includes('falha')
+            ? 'danger'
+            : modalError.toLowerCase().includes('sucesso')
+              ? 'success'
+              : 'primary'
+        }
       />
     </div>
   );

@@ -294,7 +294,7 @@ export default function CoeficientesPage() {
         onCancel={notification.onCancel}
         confirmText={notification.confirmText || (notification.onCancel ? 'Confirmar' : 'Entendi')}
         cancelText="Cancelar"
-        confirmType={notification.type === 'danger' ? 'danger' : 'primary'}
+        confirmType={notification.type}
       />
 
       {/* Modal Add / Edit */}

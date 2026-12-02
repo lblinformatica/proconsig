@@ -514,10 +514,10 @@ export default function MetasPage() {
     const sortedRows = !painelSortField
       ? rows
       : [...rows].sort((a, b) => {
-          const dir = painelSortDir === 'asc' ? 1 : -1;
-          if (painelSortField === 'vendedor') return dir * a.vendedor.localeCompare(b.vendedor, 'pt-BR');
-          return dir * (a[painelSortField] - b[painelSortField]);
-        });
+        const dir = painelSortDir === 'asc' ? 1 : -1;
+        if (painelSortField === 'vendedor') return dir * a.vendedor.localeCompare(b.vendedor, 'pt-BR');
+        return dir * (a[painelSortField] - b[painelSortField]);
+      });
 
     return {
       rows: sortedRows,
@@ -861,7 +861,8 @@ export default function MetasPage() {
                       .painel-metas-table th,
                       .painel-metas-table td {
                         padding: 0.5rem 0.5rem !important;
-                        font-size: 0.8rem !important;
+                        font-size: 0.78rem !important;
+                        white-space: nowrap;
                       }
                     `}</style>
                     <div className="table-wrapper" style={{ overflowX: 'auto' }}>
@@ -1088,7 +1089,9 @@ export default function MetasPage() {
                 }
                 .metas-list-table th,
                 .metas-list-table td {
-                  padding: 0.65rem 0.4rem !important;
+                  padding: 0.5rem 0.5rem !important;
+                  font-size: 0.78rem !important;
+                  white-space: nowrap;
                 }
               `}</style>
               <div className="table-wrapper" style={{ overflowX: 'auto' }}>
@@ -1111,13 +1114,13 @@ export default function MetasPage() {
                   <tbody>
                     {metas.map((m) => (
                       <tr key={m.id}>
-                        <td style={{ fontWeight: 600, color: 'var(--color-primary)', fontSize: '0.8rem', paddingLeft: '0.5rem' }}>{m.operacao}</td>
-                        <td style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                        <td style={{ fontWeight: 600, color: 'var(--color-primary)' }}>{m.operacao}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           {m.vencimento
                             ? new Date(m.vencimento + 'T12:00:00').toLocaleDateString('pt-BR')
                             : 'Sem Data'}
                         </td>
-                        <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap', fontSize: '0.78rem', overflow: 'hidden' }}>
+                        <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap', overflow: 'hidden' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.cpf}</span>
                             <button
@@ -1143,7 +1146,6 @@ export default function MetasPage() {
                         </td>
                         <td
                           style={{
-                            fontSize: '0.75rem',
                             maxWidth: '150px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
@@ -1159,13 +1161,13 @@ export default function MetasPage() {
                           </span>
                         </td>
                         <td style={{ textAlign: 'center', fontWeight: 600 }}>{m.restam ?? 0}</td>
-                        <td style={{ fontWeight: 500 }}>
+                        <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(m.parcela_valor || 0)}
                         </td>
-                        <td style={{ fontWeight: 600 }}>
+                        <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(m.saldo || 0)}
                         </td>
-                        <td style={{ fontSize: '0.74rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                             <Clock size={13} style={{ flexShrink: 0 }} />
                             <span>{new Date(m.data_importacao).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>

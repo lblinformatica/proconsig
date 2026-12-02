@@ -118,8 +118,19 @@ export default function SolicitacoesPage() {
           </div>
         ) : (
           <>
-            <div className="table-wrapper">
-              <table className="table">
+            <style>{`
+              .solicitacoes-report-table {
+                width: 100%;
+                border-collapse: collapse;
+              }
+              .solicitacoes-report-table th,
+              .solicitacoes-report-table td {
+                padding: 0.5rem 0.5rem !important;
+                font-size: 0.78rem !important;
+              }
+            `}</style>
+            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+              <table className="table solicitacoes-report-table">
                 <thead>
                   <tr>
                     <SortableTh label="Data/Hora" field="created_at" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
@@ -134,31 +145,30 @@ export default function SolicitacoesPage() {
                 <tbody>
                   {solicitacoes.map((sol) => (
                     <tr key={sol.id}>
-                      <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
-                        <div>{new Date(sol.created_at).toLocaleDateString('pt-BR')}</div>
-                        <div style={{ color: 'var(--color-text-muted)' }}>{new Date(sol.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {new Date(sol.created_at).toLocaleDateString('pt-BR')} {new Date(sol.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                       </td>
-                      <td>{sol.usuarios?.nome || '-'}</td>
-                      <td style={{ textTransform: 'capitalize', fontWeight: 600, color: sol.tipo === 'exclusao' ? 'var(--color-danger)' : 'var(--color-primary)' }}>
+                      <td style={{ whiteSpace: 'nowrap' }}>{sol.usuarios?.nome || '-'}</td>
+                      <td style={{ textTransform: 'capitalize', fontWeight: 600, whiteSpace: 'nowrap', color: sol.tipo === 'exclusao' ? 'var(--color-danger)' : 'var(--color-primary)' }}>
                         {sol.tipo}
                       </td>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <span style={{ fontFamily: 'monospace', fontSize: '0.8rem', fontWeight: 600 }}>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>
                             {sol.vendas?.id?.substring(0, 8).toUpperCase() || 'N/A'}
                           </span>
                           {sol.vendas?.id && (
                             <Link href={`/vendas/${sol.vendas.id}/editar`} title="Ver detalhes da venda">
-                              <ExternalLink size={14} color="var(--color-primary)" />
+                              <ExternalLink size={13} color="var(--color-primary)" />
                             </Link>
                           )}
-                        </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                          CPF: {sol.vendas?.cpf} — {sol.vendas?.operacao}
+                          <span style={{ color: 'var(--color-text-muted)' }}>
+                            ({sol.vendas?.cpf} — {sol.vendas?.operacao})
+                          </span>
                         </div>
                       </td>
-                      <td style={{ maxWidth: '220px', wordWrap: 'break-word', fontSize: '0.875rem' }}>{sol.motivo}</td>
-                      <td>
+                      <td style={{ maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={sol.motivo}>{sol.motivo}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         <span className={`badge ${sol.status === 'aprovada' ? 'badge-success' : sol.status === 'rejeitada' ? 'badge-danger' : 'badge-warning'}`}>
                           {sol.status}
                         </span>
@@ -221,7 +231,7 @@ export default function SolicitacoesPage() {
         onCancel={() => setModalOpen(false)}
       />
 
-      <ConfirmModal isOpen={!!modalMessage} title="Sucesso" message={modalMessage} onConfirm={() => setModalMessage('')} confirmText="Entendi" confirmType="primary" />
+      <ConfirmModal isOpen={!!modalMessage} title="Sucesso" message={modalMessage} onConfirm={() => setModalMessage('')} confirmText="Entendi" confirmType="success" />
       <ConfirmModal isOpen={!!modalError} title="Ocorreu um Problema" message={modalError} onConfirm={() => setModalError('')} confirmText="Entendi" confirmType="danger" />
     </div>
   );
