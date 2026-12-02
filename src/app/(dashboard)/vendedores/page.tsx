@@ -2,9 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
-import { Edit2, Trash2, Search, Plus, ChevronLeft, ChevronRight, Filter, User } from 'lucide-react';
+import { Edit2, Trash2, Search, Plus, Filter, User } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 
 const PAGE_SIZE = 50;
 
@@ -15,6 +17,20 @@ export default function VendedoresList() {
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [nivel, setNivel] = useState('');
+
+  type VendedorSortField = 'codigo' | 'nome' | 'meta' | 'meta_diaria' | 'ativo';
+  const [sortField, setSortField] = useState<VendedorSortField | null>('codigo');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: VendedorSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+    setPage(0);
+  };
 
   const [notification, setNotification] = useState<{
     isOpen: boolean;
@@ -80,7 +96,7 @@ export default function VendedoresList() {
       .schema(DB_SCHEMA)
       .from('vendedores')
       .select('*', { count: 'exact' })
-      .order('codigo', { ascending: true })
+      .order(sortField || 'codigo', { ascending: sortField ? sortDirection === 'asc' : true })
       .range(from, to);
 
     if (search) {
@@ -96,11 +112,11 @@ export default function VendedoresList() {
       if (count !== null) setTotal(count);
     }
     setLoading(false);
-  }, [page, search]);
+  }, [page, search, sortField, sortDirection]);
 
   useEffect(() => {
     fetchVendedores();
-  }, [page, search, fetchVendedores]);
+  }, [page, search, sortField, sortDirection, fetchVendedores]);
 
   const handleDelete = async (id: string) => {
     const seller = vendedores.find(v => v.id === id);
@@ -224,45 +240,56 @@ export default function VendedoresList() {
             <div style={{ textAlign: 'center', padding: '4rem', color: 'var(--color-text-muted)' }}>Nenhum vendedor encontrado.</div>
           ) : (
             <>
-              <div className="table-wrapper">
-                <table className="table">
+              <style>{`
+                .vendedores-report-table {
+                  width: 100%;
+                  border-collapse: collapse;
+                }
+                .vendedores-report-table th,
+                .vendedores-report-table td {
+                  padding: 0.5rem 0.5rem !important;
+                  font-size: 0.78rem !important;
+                }
+              `}</style>
+              <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                <table className="table vendedores-report-table">
                   <thead>
                     <tr>
-                      <th>Código</th>
-                      <th>Nome</th>
-                      <th>Formatado (Código - Nome)</th>
-                      <th>Meta Mensal</th>
-                      <th>Meta Diária</th>
-                      <th>Status</th>
-                      <th style={{ textAlign: 'right' }}>Ações</th>
+                      <SortableTh label="Código" field="codigo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="80px" />
+                      <SortableTh label="Nome" field="nome" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="200px" />
+                      <SortableTh label="Formatado (Código - Nome)" field="codigo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="240px" />
+                      <SortableTh label="Meta Mensal" field="meta" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="120px" />
+                      <SortableTh label="Meta Diária" field="meta_diaria" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="120px" />
+                      <SortableTh label="Status" field="ativo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="85px" />
+                      <th style={{ textAlign: 'right', whiteSpace: 'nowrap', width: '90px' }}>Ações</th>
                     </tr>
                   </thead>
                   <tbody>
                     {vendedores.map((v) => (
                       <tr key={v.id}>
-                        <td style={{ fontWeight: 600 }}>{v.codigo}</td>
-                        <td style={{ fontWeight: 500 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                            <div style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: 'var(--color-bg-body)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)' }}>
-                              <User size={16} />
+                        <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{v.codigo}</td>
+                        <td style={{ fontWeight: 500, maxWidth: '200px', whiteSpace: 'nowrap' }} title={v.nome}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden' }}>
+                            <div style={{ width: '24px', height: '24px', flexShrink: 0, borderRadius: '50%', backgroundColor: 'var(--color-bg-body)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)' }}>
+                              <User size={13} />
                             </div>
-                            {v.nome}
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.nome}</span>
                           </div>
                         </td>
-                        <td style={{ fontFamily: 'monospace', color: 'var(--color-text-muted)', fontSize: '0.9rem' }}>
+                        <td style={{ fontFamily: 'monospace', color: 'var(--color-text-muted)', maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={`${v.codigo} - ${v.nome}`}>
                           {`${v.codigo} - ${v.nome}`}
                         </td>
-                        <td style={{ fontWeight: 600 }}>
+                        <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
                            {v.meta ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.meta) : 'R$ 0,00'}
                         </td>
-                        <td style={{ fontWeight: 600 }}>
+                        <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
                            {v.meta_diaria ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.meta_diaria) : 'R$ 0,00'}
                         </td>
-                        <td>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                           <span className={`badge ${v.ativo ? 'badge-success' : 'badge-danger'}`} style={{
-                            padding: '0.25rem 0.5rem',
+                            padding: '0.2rem 0.5rem',
                             borderRadius: '4px',
-                            fontSize: '0.75rem',
+                            fontSize: '0.72rem',
                             fontWeight: 600,
                             backgroundColor: v.ativo ? 'rgba(40, 199, 111, 0.15)' : 'rgba(239, 68, 68, 0.15)',
                             color: v.ativo ? 'var(--color-success)' : 'var(--color-danger)'
@@ -270,14 +297,14 @@ export default function VendedoresList() {
                             {v.ativo ? 'Ativo' : 'Inativo'}
                           </span>
                         </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-                            <Link href={`/vendedores/${v.id}/editar`} className="btn btn-secondary" style={{ padding: '0.4rem' }} title="Editar">
-                              <Edit2 size={16} />
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end' }}>
+                            <Link href={`/vendedores/${v.id}/editar`} className="btn btn-secondary" style={{ padding: '0.3rem' }} title="Editar">
+                              <Edit2 size={15} />
                             </Link>
                             {nivel === 'admin' && (
-                              <button className="btn btn-danger" style={{ padding: '0.4rem', background: 'transparent', color: 'var(--color-danger)', border: 'none' }} onClick={() => handleDelete(v.id)} title="Excluir">
-                                <Trash2 size={16} />
+                              <button className="btn btn-danger" style={{ padding: '0.3rem', background: 'transparent', color: 'var(--color-danger)', border: 'none' }} onClick={() => handleDelete(v.id)} title="Excluir">
+                                <Trash2 size={15} />
                               </button>
                             )}
                           </div>
@@ -289,17 +316,16 @@ export default function VendedoresList() {
               </div>
 
               {total > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--color-border)' }}>
-                  <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                    Total: {total} vendedores{totalPages > 1 ? ` — Página ${page + 1} de ${totalPages}` : ''}
-                  </span>
-                  {totalPages > 1 && (
-                    <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page === 0} onClick={() => setPage(p => p - 1)}><ChevronLeft size={18} /></button>
-                      <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}><ChevronRight size={18} /></button>
-                    </div>
-                  )}
-                </div>
+                <Pagination
+                  page={page}
+                  totalPages={totalPages}
+                  totalItems={total}
+                  itemLabel="vendedores"
+                  onPageChange={setPage}
+                  showWhenSinglePage={true}
+                  padding="1.5rem 0 0 0"
+                  marginTop="1.5rem"
+                />
               )}
             </>
           )}

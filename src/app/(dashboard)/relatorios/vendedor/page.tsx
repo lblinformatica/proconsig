@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import Link from 'next/link';
 import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
 import {
   Search,
@@ -17,10 +18,14 @@ import {
   BarChart3,
   Layers,
   AlertCircle,
-  Target
+  Target,
+  Eye
 } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 import { fetchMetasFromOperacoes } from '@/lib/metasFromOperacoes';
+import { getCampaignPeriod } from '@/lib/campanha';
 
 interface ContratoConfronto {
   operacao: string;
@@ -36,6 +41,7 @@ interface ContratoConfronto {
   soma_parcelas: number;
   vencimento: string;
   vendido: boolean;
+  venda_uuid?: string;
   venda_id?: string;
   data_venda?: string;
   status_venda?: string;
@@ -64,6 +70,7 @@ export default function RelatorioVendedorPage() {
   const [contratos, setContratos] = useState<ContratoConfronto[]>([]);
   const [vendedores, setVendedores] = useState<any[]>([]);
   const [userNivel, setUserNivel] = useState<string>('operacional');
+  const [vendasCarteiraMap, setVendasCarteiraMap] = useState<Record<string, { qtd: number; valor: number }>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Filters
@@ -73,6 +80,30 @@ export default function RelatorioVendedorPage() {
   const [situacaoFilter, setSituacaoFilter] = useState<'pendentes' | 'vendidos' | 'todos'>('pendentes');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
+
+  type SortField =
+    | 'situacao'
+    | 'vendedor'
+    | 'operacao'
+    | 'cpf'
+    | 'nome_cliente'
+    | 'valor_contrato'
+    | 'parcela_valor'
+    | 'qtd_parcelas'
+    | 'soma_parcelas'
+    | 'data_venda';
+  const [sortField, setSortField] = useState<SortField | null>(null);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+    setPage(0);
+  };
 
   // Modal Alert
   const [modalAlert, setModalAlert] = useState<{
@@ -181,14 +212,43 @@ export default function RelatorioVendedorPage() {
         return { formatted: clean, codigo: clean };
       };
 
-      // 2. Buscar todas as metas (derivadas de operacoes + coeficientes) e todas as vendas
-      const [allMetas, allVendas] = await Promise.all([
+      // 2. Buscar todas as metas (derivadas de operacoes + coeficientes), todas as vendas e campanha
+      const [allMetas, allVendas, campRes] = await Promise.all([
         fetchMetasFromOperacoes(),
         fetchAllRows(
           'vendas',
-          'id, venda_id, cpf, codigo_operacao, contrato, operacao, corretor, valor, abat, status, created_at'
-        )
+          'id, venda_id, cpf, codigo_operacao, contrato, operacao, corretor, carteira, valor, abat, status, created_at'
+        ),
+        supabase.schema(DB_SCHEMA).from('campanha_metas').select('data_inicial, data_final').eq('id', 1).maybeSingle()
       ]);
+
+      const defaultPeriodo = getCampaignPeriod(new Date());
+      const startYmd = campRes.data?.data_inicial || defaultPeriodo.startYmd;
+      const endYmd = campRes.data?.data_final || defaultPeriodo.endYmd;
+      const startTime = new Date(`${startYmd}T00:00:00`).getTime();
+      const endTime = new Date(`${endYmd}T23:59:59.999`).getTime();
+
+      const carteiraAgg: Record<string, { qtd: number; valor: number }> = {};
+      allVendas.forEach((v: any) => {
+        const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
+        const hasContrato = Boolean(
+          (v.contrato && String(v.contrato).trim() !== '') ||
+          (v.codigo_operacao && String(v.codigo_operacao).trim() !== '')
+        );
+        if (!isPago || !hasContrato || !v.carteira) return;
+
+        if (v.created_at) {
+          const t = new Date(v.created_at).getTime();
+          if (t < startTime || t > endTime) return;
+        }
+
+        const cartResolved = resolveVendedor(String(v.carteira));
+        const key = cartResolved.formatted;
+        if (!carteiraAgg[key]) carteiraAgg[key] = { qtd: 0, valor: 0 };
+        carteiraAgg[key].qtd += 1;
+        carteiraAgg[key].valor += parseNumeric(v.valor);
+      });
+      setVendasCarteiraMap(carteiraAgg);
 
       // 3. Mapear vendas por número de operação/contrato
       const vendasMap = new Map<string, any>();
@@ -227,6 +287,7 @@ export default function RelatorioVendedorPage() {
           soma_parcelas: somaParcelas,
           vencimento: m.vencimento || '',
           vendido: !!vendaMatch,
+          venda_uuid: vendaMatch?.id || undefined,
           venda_id: vendaMatch?.venda_id || undefined,
           data_venda: vendaMatch?.created_at || undefined,
           status_venda: vendaMatch?.status || undefined,
@@ -363,7 +424,6 @@ export default function RelatorioVendedorPage() {
       item.valor_total += c.valor_contrato;
       if (c.vendido) {
         item.vendidos += 1;
-        item.valor_vendido += c.valor_venda || c.valor_contrato;
       } else {
         item.pendentes += 1;
         item.valor_pendente += c.soma_parcelas;
@@ -372,6 +432,7 @@ export default function RelatorioVendedorPage() {
 
     const list = Array.from(map.values()).map(item => ({
       ...item,
+      valor_vendido: vendasCarteiraMap[item.vendedor]?.valor || 0,
       perc_total_geral: totalGeralContratos > 0 ? (item.total_contratos / totalGeralContratos) * 100 : 0,
       perc_concluido: item.total_contratos > 0 ? (item.vendidos / item.total_contratos) * 100 : 0,
       perc_pendente: item.total_contratos > 0 ? (item.pendentes / item.total_contratos) * 100 : 0
@@ -382,16 +443,49 @@ export default function RelatorioVendedorPage() {
       : list;
 
     return filteredList.sort((a, b) => a.vendedor.localeCompare(b.vendedor));
-  }, [contratos, vendedorNomeSearch]);
+  }, [contratos, vendedorNomeSearch, vendasCarteiraMap]);
 
-  // Lista final aplicando o filtro de Situação (Falta Vender / Já Vendidos / Todos)
+  // Lista final aplicando o filtro de Situação (Falta Vender / Já Vendidos / Todos) e ordenação
   const contratosExibidos = useMemo(() => {
-    return contratosBaseFiltrados.filter(c => {
+    const filtered = contratosBaseFiltrados.filter(c => {
       if (situacaoFilter === 'pendentes') return !c.vendido;
       if (situacaoFilter === 'vendidos') return c.vendido;
       return true;
     });
-  }, [contratosBaseFiltrados, situacaoFilter]);
+
+    if (!sortField) return filtered;
+
+    const dir = sortDirection === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      switch (sortField) {
+        case 'situacao':
+          return ((a.vendido ? 1 : 0) - (b.vendido ? 1 : 0)) * dir;
+        case 'vendedor':
+          return a.vendedor_formatado.localeCompare(b.vendedor_formatado, 'pt-BR') * dir;
+        case 'operacao':
+          return (Number(a.operacao) - Number(b.operacao)) * dir;
+        case 'cpf':
+          return a.cpf.localeCompare(b.cpf) * dir;
+        case 'nome_cliente':
+          return a.nome_cliente.localeCompare(b.nome_cliente, 'pt-BR') * dir;
+        case 'valor_contrato':
+          return (a.valor_contrato - b.valor_contrato) * dir;
+        case 'parcela_valor':
+          return (a.parcela_valor - b.parcela_valor) * dir;
+        case 'qtd_parcelas':
+          return (a.qtd_parcelas - b.qtd_parcelas) * dir;
+        case 'soma_parcelas':
+          return (a.soma_parcelas - b.soma_parcelas) * dir;
+        case 'data_venda': {
+          const ta = a.data_venda ? new Date(a.data_venda).getTime() : 0;
+          const tb = b.data_venda ? new Date(b.data_venda).getTime() : 0;
+          return (ta - tb) * dir;
+        }
+        default:
+          return 0;
+      }
+    });
+  }, [contratosBaseFiltrados, situacaoFilter, sortField, sortDirection]);
 
   // Resetar página quando filtros mudam
   useEffect(() => {
@@ -945,20 +1039,30 @@ export default function RelatorioVendedorPage() {
             </div>
           ) : (
             <>
-              <div className="table-wrapper">
-                <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <style>{`
+                .vendedor-report-table {
+                  width: 100%;
+                  border-collapse: collapse;
+                }
+                .vendedor-report-table th,
+                .vendedor-report-table td {
+                  padding: 0.65rem 0.5rem !important;
+                  font-size: 0.78rem !important;
+                }
+              `}</style>
+              <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                <table className="table vendedor-report-table">
                   <thead>
                     <tr>
-                      <th style={{ textAlign: 'center', width: '125px' }}>Situação</th>
-                      <th style={{ textAlign: 'left' }}>Vendedor</th>
-                      <th style={{ textAlign: 'center' }}>Operação</th>
-                      <th style={{ textAlign: 'left' }}>CPF</th>
-                      <th style={{ textAlign: 'left' }}>Cliente</th>
-                      <th style={{ textAlign: 'right' }}>Valor Total Contrato</th>
-                      <th style={{ textAlign: 'right' }}>Parcela</th>
-                      <th style={{ textAlign: 'center' }}>Restam</th>
-                      <th style={{ textAlign: 'right' }}>Saldo</th>
-                      <th style={{ textAlign: 'left' }}>Venda / Data</th>
+                      <SortableTh label="Situação" field="situacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="90px" />
+                      <SortableTh label="Vendedor" field="vendedor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="150px" />
+                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="85px" />
+                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="130px" />
+                      <SortableTh label="Cliente" field="nome_cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="195px" />
+                      <SortableTh label="Valor Total Contrato" field="valor_contrato" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="135px" />
+                      <SortableTh label="Parcela" field="parcela_valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="90px" />
+                      <SortableTh label="Saldo" field="soma_parcelas" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="95px" />
+                      <SortableTh label="Venda" field="data_venda" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="115px" />
                     </tr>
                   </thead>
                   <tbody>
@@ -997,7 +1101,16 @@ export default function RelatorioVendedorPage() {
                             </span>
                           )}
                         </td>
-                        <td style={{ fontWeight: 600, fontSize: '0.85rem' }}>
+                        <td
+                          style={{
+                            fontWeight: 600,
+                            maxWidth: '150px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}
+                          title={item.vendedor_formatado}
+                        >
                           {item.vendedor_formatado}
                         </td>
                         <td style={{ textAlign: 'center', fontWeight: 700, color: 'var(--color-primary)' }}>
@@ -1026,29 +1139,45 @@ export default function RelatorioVendedorPage() {
                             )}
                           </div>
                         </td>
-                        <td style={{ fontWeight: 500, fontSize: '0.85rem' }}>
+                        <td
+                          style={{
+                            fontWeight: 500,
+                            maxWidth: '210px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}
+                          title={item.nome_cliente}
+                        >
                           {item.nome_cliente}
                         </td>
-                        <td style={{ textAlign: 'right', fontSize: '0.85rem', fontWeight: 600 }}>
+                        <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>
                           R$ {item.valor_contrato.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
-                        <td style={{ textAlign: 'right', fontSize: '0.85rem' }}>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           R$ {item.parcela_valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
-                        <td style={{ textAlign: 'center', fontWeight: 600, fontSize: '0.85rem' }}>
-                          {item.qtd_parcelas}x
-                        </td>
-                        <td style={{ textAlign: 'right', fontWeight: 600, fontSize: '0.85rem', color: item.vendido ? 'var(--color-text-muted)' : 'var(--color-primary)' }}>
+                        <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap', color: item.vendido ? 'var(--color-text-muted)' : 'var(--color-primary)' }}>
                           R$ {item.soma_parcelas.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
-                        <td style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                        <td style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                           {item.vendido ? (
-                            <div>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
                               <strong style={{ color: 'var(--color-success)' }}>{item.venda_id || 'Registrada'}</strong>
-                              {item.data_venda && (
-                                <span style={{ display: 'block', fontSize: '0.73rem' }}>
-                                  {new Date(item.data_venda).toLocaleDateString('pt-BR')}
-                                </span>
+                              {item.venda_uuid && (
+                                <Link
+                                  href={`/vendas/${item.venda_uuid}`}
+                                  title="Visualizar Venda"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    color: 'var(--color-primary)',
+                                    padding: '2px',
+                                    borderRadius: '4px'
+                                  }}
+                                >
+                                  <Eye size={14} />
+                                </Link>
                               )}
                             </div>
                           ) : (
@@ -1062,29 +1191,12 @@ export default function RelatorioVendedorPage() {
               </div>
 
               {/* Paginação */}
-              <div style={{ padding: '1rem 1.25rem', borderTop: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-                  Página <strong>{page + 1}</strong> de <strong>{Math.max(1, Math.ceil(contratosExibidos.length / PAGE_SIZE))}</strong>
-                </span>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <button
-                    className="btn btn-secondary"
-                    disabled={page === 0}
-                    onClick={() => setPage(p => Math.max(0, p - 1))}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', padding: '0.4rem 0.75rem' }}
-                  >
-                    <ChevronLeft size={16} /> Anterior
-                  </button>
-                  <button
-                    className="btn btn-secondary"
-                    disabled={(page + 1) * PAGE_SIZE >= contratosExibidos.length}
-                    onClick={() => setPage(p => p + 1)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', padding: '0.4rem 0.75rem' }}
-                  >
-                    Próxima <ChevronRight size={16} />
-                  </button>
-                </div>
-              </div>
+              <Pagination
+                page={page}
+                totalPages={Math.max(1, Math.ceil(contratosExibidos.length / PAGE_SIZE))}
+                onPageChange={setPage}
+                showWhenSinglePage={true}
+              />
             </>
           )}
         </div>

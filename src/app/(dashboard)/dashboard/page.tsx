@@ -6,6 +6,7 @@ import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { formatGrupoLabel } from '@/lib/formatters';
 import { getCampaignPeriod, calcularDiasUteisPeriodo } from '@/lib/campanha';
 import { fetchMetasFromOperacoes } from '@/lib/metasFromOperacoes';
+import { SortableTh } from '@/components/SortableTh';
 import { FileText, Clock, CheckCircle, Users, TrendingUp, ShieldCheck, Database, History, ChevronRight, BarChart3, AlertCircle, Info, Target } from 'lucide-react';
 
 interface Venda {
@@ -41,6 +42,37 @@ export default function DashboardPage() {
   const [userNome, setUserNome] = useState('');
   const [vendedoresProduction, setVendedoresProduction] = useState<any[]>([]);
   const [totalSalesMonth, setTotalSalesMonth] = useState(0);
+
+  type RecentVendaSortField = 'cliente' | 'operacao' | 'valor' | 'status';
+  const [sortField, setSortField] = useState<RecentVendaSortField | null>(null);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: RecentVendaSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'valor' ? 'desc' : 'asc');
+    }
+  };
+
+  const sortedRecentVendas = !sortField
+    ? recentVendas
+    : [...recentVendas].sort((a, b) => {
+        const dir = sortDirection === 'asc' ? 1 : -1;
+        switch (sortField) {
+          case 'cliente':
+            return dir * (a.clientes?.nome || '').localeCompare(b.clientes?.nome || '', 'pt-BR');
+          case 'operacao':
+            return dir * (a.operacao || '').localeCompare(b.operacao || '', 'pt-BR');
+          case 'valor':
+            return dir * ((a.valor || 0) - (b.valor || 0));
+          case 'status':
+            return dir * (a.status || '').localeCompare(b.status || '', 'pt-BR');
+          default:
+            return 0;
+        }
+      });
 
   // Filtros conforme imagem
   const [dataInicio, setDataInicio] = useState(() => getCampaignPeriod(new Date()).startYmd);
@@ -84,7 +116,7 @@ export default function DashboardPage() {
       let salesQuery = supabase
         .schema(DB_SCHEMA)
         .from('vendas')
-        .select('id, cpf, operacao, codigo_operacao, contrato, valor, status, created_at, corretor, clientes(nome), usuarios!created_by(nome)')
+        .select('id, cpf, operacao, codigo_operacao, contrato, valor, status, created_at, corretor, carteira, clientes(nome), usuarios!created_by(nome)')
         .order('created_at', { ascending: false });
 
       if (startIso) salesQuery = salesQuery.gte('created_at', startIso);
@@ -92,7 +124,7 @@ export default function DashboardPage() {
 
       const activeSeller = sellerCode || (currentNivel !== 'admin' && linkedSeller ? linkedSeller : '');
       if (activeSeller) {
-        salesQuery = salesQuery.ilike('corretor', `${activeSeller}%`);
+        salesQuery = salesQuery.ilike('carteira', `${activeSeller}%`);
       }
 
       // 3. Operacoes Query
@@ -246,8 +278,8 @@ export default function DashboardPage() {
         .filter(seller => !activeSeller || seller.codigo.toUpperCase() === activeSeller.toUpperCase())
         .map(seller => {
           const sSalesAll = sales.filter(s => {
-            if (!s.corretor) return false;
-            return s.corretor.split('-')[0].trim().toUpperCase() === seller.codigo.toUpperCase();
+            if (!s.carteira) return false;
+            return s.carteira.split('-')[0].trim().toUpperCase() === seller.codigo.toUpperCase();
           });
           const sSalesPagasComContrato = sSalesAll.filter(s => {
             const isPago = s.status && String(s.status).trim().toLowerCase() === 'pago';
@@ -843,14 +875,14 @@ export default function DashboardPage() {
               <table className="table table-sm">
                 <thead>
                   <tr>
-                    <th>Cliente</th>
-                    <th>Operação</th>
-                    <th>Valor</th>
-                    <th>Status</th>
+                    <SortableTh label="Cliente" field="cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
+                    <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
+                    <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
+                    <SortableTh label="Status" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
                   </tr>
                 </thead>
                 <tbody>
-                  {recentVendas.map((v) => (
+                  {sortedRecentVendas.map((v) => (
                     <tr key={v.id}>
                       <td>
                         <div style={{ fontWeight: 500 }}>{v.clientes?.nome || 'N/A'}</div>

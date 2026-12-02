@@ -478,6 +478,17 @@ export default function NovaVenda() {
     }
   }, [selectedOpIds, parcelasExibidas, form.operacao]);
 
+  const isConvenioDiaUtil1 = (orgao: string) => {
+    const upper = (orgao || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return upper.includes('SIAPE') || upper.includes('FORCAS ARMADAS');
+  };
+
+  useEffect(() => {
+    if (isConvenioDiaUtil1(form.orgao)) {
+      setForm(f => (f.dia_util === '1' ? f : { ...f, dia_util: '1' }));
+    }
+  }, [form.orgao]);
+
   useEffect(() => {
     const parts = [];
     if (form.conta_ativacao || form.empresa_ativacao) {
@@ -509,7 +520,7 @@ export default function NovaVenda() {
       if (/^\d+$/.test(du) && !du.includes('°') && !du.includes('º')) {
         du = `${du}°`;
       }
-      parts.push(`${du.toUpperCase()} DIA UTIL`);
+      parts.push(`${du.toUpperCase()} DIA ÚTIL`);
     }
     const generated = parts.join(' - ');
 
@@ -854,6 +865,9 @@ export default function NovaVenda() {
     } else if (form.forma_credito === 'pix') {
       if (!form.pix_chave) {
         return showAlert('Chave PIX Ausente', 'Por favor, informe a Chave PIX do cliente.');
+      }
+      if (form.pix_tipo_chave?.toLowerCase() === 'cpf' && !validateCPF(form.pix_chave)) {
+        return showAlert('Chave PIX Inválida', 'A Chave PIX informada não é um CPF válido. Verifique os números digitados.');
       }
     } else {
       return showAlert('Forma de Crédito Ausente', 'Por favor, informe a Forma de Crédito.');

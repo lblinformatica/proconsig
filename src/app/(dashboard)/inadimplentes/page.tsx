@@ -3,17 +3,18 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 import {
   Search,
   Upload,
+  Download,
   Trash2,
   X,
   AlertCircle,
   FileSpreadsheet,
   History,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Copy
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
@@ -27,8 +28,23 @@ export default function InadimplentesPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
+
+  type InadimplenteSortField = 'cpf' | 'nome' | 'data_importacao' | 'nome_arquivo';
+  const [sortField, setSortField] = useState<InadimplenteSortField | null>('nome');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: InadimplenteSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'data_importacao' ? 'desc' : 'asc');
+    }
+    setPage(0);
+  };
   
   const [showImportModal, setShowImportModal] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [importing, setImporting] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
@@ -72,7 +88,12 @@ export default function InadimplentesPage() {
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
 
-    let query = supabase.schema(DB_SCHEMA).from('inadimplentes').select('*', { count: 'exact' }).order('nome', { ascending: true }).range(from, to);
+    let query = supabase
+      .schema(DB_SCHEMA)
+      .from('inadimplentes')
+      .select('*', { count: 'exact' })
+      .order(sortField || 'nome', { ascending: sortField ? sortDirection === 'asc' : true })
+      .range(from, to);
 
     let searchParam = search;
     if (search.includes('.') || search.includes('-')) {
@@ -91,7 +112,7 @@ export default function InadimplentesPage() {
     if (data) setData(data);
     if (count !== null) setTotal(count);
     setLoading(false);
-  }, [page, search]);
+  }, [page, search, sortField, sortDirection]);
 
   const fetchHistory = useCallback(async () => {
     const { data, error } = await supabase.schema(DB_SCHEMA).from('inadimplentes').select('nome_arquivo, data_importacao').order('data_importacao', { ascending: false });
@@ -234,6 +255,67 @@ export default function InadimplentesPage() {
     setIsDeleting(false);
   };
 
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const allRows: any[] = [];
+      let batchPage = 0;
+      const batchSize = 1000;
+      let hasMore = true;
+
+      while (hasMore) {
+        let query = supabase
+          .schema(DB_SCHEMA)
+          .from('inadimplentes')
+          .select('*')
+          .order(sortField || 'nome', { ascending: sortField ? sortDirection === 'asc' : true });
+
+        if (search) {
+          let searchParam = search;
+          if (search.includes('.') || search.includes('-')) {
+            const onlyNumbers = search.replace(/[^\d]/g, '');
+            if (onlyNumbers.length >= 11) {
+              searchParam = onlyNumbers;
+            }
+          }
+          query = query.or(`nome.ilike.%${searchParam}%,cpf.ilike.%${searchParam}%,cpf.ilike.%${search}%`);
+        }
+
+        const { data: batchData, error } = await query.range(batchPage * batchSize, (batchPage + 1) * batchSize - 1);
+        if (error) throw error;
+
+        if (batchData && batchData.length > 0) {
+          allRows.push(...batchData);
+          if (batchData.length < batchSize) hasMore = false;
+          else batchPage++;
+        } else {
+          hasMore = false;
+        }
+      }
+
+      if (allRows.length === 0) {
+        showAlert('Aviso', 'Nenhum inadimplente encontrado para exportar.', 'primary');
+        return;
+      }
+
+      const exportData = allRows.map(item => ({
+        'CPF': formatCPF(item.cpf || ''),
+        'Nome': item.nome || '',
+        'Importado em': item.data_importacao ? new Date(item.data_importacao).toLocaleString('pt-BR') : '',
+        'Arquivo': item.nome_arquivo || ''
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(exportData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Inadimplentes');
+      XLSX.writeFile(wb, `inadimplentes_${new Date().toISOString().split('T')[0]}.xlsx`);
+    } catch (err: any) {
+      showAlert('Erro', 'Falha ao exportar inadimplentes: ' + (err.message || err), 'danger');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const fs = { fontSize: '0.85rem' };
   const ls = { fontWeight: 700, fontSize: '0.9rem', marginBottom: '0.5rem', color: 'var(--color-primary)', display: 'block' };
 
@@ -246,6 +328,9 @@ export default function InadimplentesPage() {
           <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerenciamento de restritivos internos.</p>
         </div>
         <div style={{ display: 'flex', gap: '0.75rem' }}>
+          <button onClick={handleExport} disabled={exporting || loading} className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Download size={18} /> {exporting ? 'Exportando...' : 'Exportar'}
+          </button>
           <button onClick={() => { setShowHistoryModal(true); fetchHistory(); }} className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <History size={18} /> Histórico
           </button>
@@ -272,66 +357,84 @@ export default function InadimplentesPage() {
       </div>
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ background: 'var(--color-bg-body)', borderBottom: '1px solid var(--color-border)' }}>
-              <th style={{ padding: '1rem', textAlign: 'left', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>CPF</th>
-              <th style={{ padding: '1rem', textAlign: 'left', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Nome</th>
-              <th style={{ padding: '1rem', textAlign: 'left', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Importado em</th>
-               <th style={{ padding: '1rem', textAlign: 'left', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Arquivo</th>
-              <th style={{ padding: '1rem', textAlign: 'center', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr><td colSpan={4} style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando...</td></tr>
-            ) : data.length === 0 ? (
-              <tr><td colSpan={4} style={{ padding: '4rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Nenhum inadimplente encontrado.</td></tr>
-            ) : (
-              data.map((item) => (
-                <tr key={item.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                  <td style={{ padding: '1rem', fontSize: '0.875rem', fontFamily: 'monospace' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      {formatCPF(item.cpf)}
+        <style>{`
+          .inadimplentes-report-table {
+            width: 100%;
+            border-collapse: collapse;
+          }
+          .inadimplentes-report-table th,
+          .inadimplentes-report-table td {
+            padding: 0.5rem 0.5rem !important;
+            font-size: 0.78rem !important;
+          }
+        `}</style>
+        <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+          <table className="table inadimplentes-report-table">
+            <thead>
+              <tr>
+                <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="140px" />
+                <SortableTh label="Nome" field="nome" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="280px" />
+                <SortableTh label="Importado em" field="data_importacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="150px" />
+                <SortableTh label="Arquivo" field="nome_arquivo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="240px" />
+                <th style={{ textAlign: 'center', width: '65px', whiteSpace: 'nowrap' }}>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={5} style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando...</td></tr>
+              ) : data.length === 0 ? (
+                <tr><td colSpan={5} style={{ padding: '4rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Nenhum inadimplente encontrado.</td></tr>
+              ) : (
+                data.map((item) => (
+                  <tr key={item.id}>
+                    <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        {formatCPF(item.cpf)}
+                        <button
+                          onClick={() => {
+                            navigator.clipboard.writeText(item.cpf);
+                            showAlert('Copiado', 'CPF copiado para a área de transferência!', 'success');
+                          }}
+                          style={{ background: 'transparent', border: 'none', padding: '0.15rem', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}
+                          title="Copiar CPF"
+                        >
+                          <Copy size={12} />
+                        </button>
+                      </div>
+                    </td>
+                    <td style={{ fontWeight: 500, maxWidth: '280px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome}>
+                      {item.nome}
+                    </td>
+                    <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>{new Date(item.data_importacao).toLocaleString('pt-BR')}</td>
+                    <td style={{ color: 'var(--color-text-muted)', maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome_arquivo}>
+                      {item.nome_arquivo}
+                    </td>
+                    <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                       <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(item.cpf);
-                          showAlert('Copiado', 'CPF copiado para a área de transferência!', 'success');
-                        }}
-                        style={{ background: 'transparent', border: 'none', padding: '0.25rem', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}
-                        title="Copiar CPF"
+                        onClick={() => setRecordToDelete(item)}
+                        className="btn btn-secondary"
+                        style={{ padding: '0.3rem', color: 'var(--color-danger)', border: 'none', background: 'transparent' }}
+                        title="Excluir da lista"
                       >
-                        <Copy size={14} />
+                        <Trash2 size={15} />
                       </button>
-                    </div>
-                  </td>
-                  <td style={{ padding: '1rem', fontSize: '0.875rem', fontWeight: 500 }}>{item.nome}</td>
-                  <td style={{ padding: '1rem', fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>{new Date(item.data_importacao).toLocaleString('pt-BR')}</td>
-                  <td style={{ padding: '1rem', fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>{item.nome_arquivo}</td>
-                  <td style={{ padding: '1rem', textAlign: 'center' }}>
-                    <button
-                      onClick={() => setRecordToDelete(item)}
-                      className="btn btn-secondary"
-                      style={{ padding: '0.4rem', color: 'var(--color-danger)', border: 'none' }}
-                      title="Excluir da lista"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-        
-        <div style={{ padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--color-bg-body)' }}>
-          <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>Total: <strong>{total}</strong> registros</span>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="btn btn-secondary" style={{ padding: '0.5rem' }}><ChevronLeft size={18} /></button>
-            <span style={{ display: 'flex', alignItems: 'center', padding: '0 1rem', fontSize: '0.875rem' }}>Página {page + 1}</span>
-            <button onClick={() => setPage(p => p + 1)} disabled={(page + 1) * PAGE_SIZE >= total} className="btn btn-secondary" style={{ padding: '0.5rem' }}><ChevronRight size={18} /></button>
-          </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
+        
+        <Pagination
+          page={page}
+          totalPages={Math.ceil(total / PAGE_SIZE)}
+          totalItems={total}
+          itemLabel="registros"
+          onPageChange={setPage}
+          showWhenSinglePage={true}
+          padding="1rem 1.25rem"
+        />
       </div>
 
       </div>

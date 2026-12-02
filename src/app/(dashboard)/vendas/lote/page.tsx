@@ -75,6 +75,9 @@ interface ContratoAgrupado {
   parcela_valor: number;
   coef: number;
   prazo: number;
+  minParcelasRefin: number | null;
+  elegivelRefin: boolean;
+  motivoInelegivel?: string;
   semParcelas: boolean;
   parcelas: ParcelaProcessada[];
   parcelasAbertas: ParcelaProcessada[];
@@ -558,6 +561,17 @@ export default function NovaVendaLote() {
       const rawCoef = valorContratoNum > 0 && parcelaValorNum > 0 ? parcelaValorNum / valorContratoNum : parseNumericVal(first.coef);
       const roundedCoef = Math.round(rawCoef * 1000) / 1000;
       const prazoCalc = Number(getPrazoByCoef(roundedCoef, coeficientesList)) || 0;
+      const minParcelasRefin = getMinParcelasRefinByCoef(roundedCoef, coeficientesList);
+
+      let elegivelRefin = true;
+      let motivoInelegivel: string | undefined;
+      if (!prazoCalc) {
+        elegivelRefin = false;
+        motivoInelegivel = `Coeficiente (${roundedCoef.toFixed(3)}) fora das faixas configuradas na tabela de coeficientes.`;
+      } else if (minParcelasRefin !== null && minParcelasRefin > 0 && parcelasAbertas.length > minParcelasRefin) {
+        elegivelRefin = false;
+        motivoInelegivel = `Contrato possui ${parcelasAbertas.length} parcela(s) aberta(s); máximo elegível para refin nesta faixa de coeficiente é ${minParcelasRefin}.`;
+      }
 
       const grupoStr = first.grupo !== undefined && first.grupo !== null ? String(first.grupo) : '';
       const contaStr = first.contacobranca ? String(first.contacobranca) : '';
@@ -574,6 +588,9 @@ export default function NovaVendaLote() {
         parcela_valor: parcelaValorNum,
         coef: roundedCoef,
         prazo: prazoCalc,
+        minParcelasRefin,
+        elegivelRefin,
+        motivoInelegivel,
         semParcelas,
         parcelas,
         parcelasAbertas,
@@ -616,9 +633,9 @@ export default function NovaVendaLote() {
     };
   }, [contratosAgrupados, contratosSelecionados]);
 
-  // Todas as parcelas abertas de todos os contratos
+  // Todas as parcelas abertas de todos os contratos elegíveis para refin
   const allOpenIds = useMemo(() => {
-    return contratosAgrupados.flatMap(c => c.parcelasAbertas.map(p => p.id));
+    return contratosAgrupados.filter(c => c.elegivelRefin).flatMap(c => c.parcelasAbertas.map(p => p.id));
   }, [contratosAgrupados]);
 
   const isAllGlobalSelected = useMemo(() => {
@@ -648,7 +665,7 @@ export default function NovaVendaLote() {
 
   const handleToggleContrato = (contrato: ContratoAgrupado) => {
     const openIds = contrato.parcelasAbertas.map(p => p.id);
-    if (openIds.length === 0) return;
+    if (openIds.length === 0 || !contrato.elegivelRefin) return;
 
     const allContractSelected = openIds.every(id => selectedOpIds.includes(id));
     if (allContractSelected) {
@@ -717,6 +734,19 @@ export default function NovaVendaLote() {
     }));
   };
 
+  const isConvenioDiaUtil1 = (orgao: string) => {
+    const upper = (orgao || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return upper.includes('SIAPE') || upper.includes('FORCAS ARMADAS');
+  };
+
+  useEffect(() => {
+    if (isConvenioDiaUtil1(form.orgao)) {
+      setForm(f => (f.dia_util === '1' ? f : { ...f, dia_util: '1' }));
+    } else {
+      setForm(f => (f.dia_util === '1' ? { ...f, dia_util: '' } : f));
+    }
+  }, [form.orgao]);
+
   const gerarObservacaoIndividual = (c: ContratoAgrupado) => {
     const parts: string[] = [];
     const contaAtiv = c.conta_ativacao;
@@ -743,6 +773,15 @@ export default function NovaVendaLote() {
     const restamCount = c.parcelasAbertas.length;
     const abatidasCount = Math.min(c.parcelasSelecionadas.length, restamCount);
     parts.push(`RESTAM ${restamCount} ABATIDAS ${abatidasCount}`);
+
+    const diaUtilVal = form.dia_util ? form.dia_util.trim() : (isConvenioDiaUtil1(form.orgao) ? '1' : '');
+    if (diaUtilVal) {
+      let du = diaUtilVal;
+      if (/^\d+$/.test(du) && !du.includes('°') && !du.includes('º')) {
+        du = `${du}°`;
+      }
+      parts.push(`${du.toUpperCase()} DIA ÚTIL`);
+    }
 
     return parts.join(' - ');
   };
@@ -958,6 +997,9 @@ export default function NovaVendaLote() {
       if (!form.pix_chave) {
         return showAlert('Chave PIX Ausente', 'Por favor, informe a Chave PIX do cliente.');
       }
+      if (form.pix_tipo_chave?.toLowerCase() === 'cpf' && !validateCPF(form.pix_chave)) {
+        return showAlert('Chave PIX Inválida', 'A Chave PIX informada não é um CPF válido. Verifique os números digitados.');
+      }
     } else {
       return showAlert('Forma de Crédito Ausente', 'Por favor, informe a Forma de Crédito.');
     }
@@ -1079,7 +1121,7 @@ export default function NovaVendaLote() {
           empresa_ativacao: empAtivFinal,
           conta_ativacao: contaAtivFinal,
           inicio: dataInicio,
-          dia_util: null,
+          dia_util: form.dia_util || (isConvenioDiaUtil1(form.orgao) ? '1' : null),
           empresa_credora: empCredFinal,
           observacao: getObservacaoContrato(c),
           forma_credito: form.forma_credito,
@@ -1438,9 +1480,10 @@ export default function NovaVendaLote() {
                                       ref={el => {
                                         if (el) el.indeterminate = isContractPartiallySelected;
                                       }}
-                                      disabled={c.semParcelas || openIds.length === 0}
+                                      disabled={c.semParcelas || openIds.length === 0 || !c.elegivelRefin}
+                                      title={!c.elegivelRefin ? c.motivoInelegivel : undefined}
                                       onChange={() => handleToggleContrato(c)}
-                                      style={{ cursor: c.semParcelas ? 'not-allowed' : 'pointer', verticalAlign: 'middle' }}
+                                      style={{ cursor: c.semParcelas || openIds.length === 0 || !c.elegivelRefin ? 'not-allowed' : 'pointer', verticalAlign: 'middle' }}
                                     />
                                   </td>
                                   <td style={{ padding: '0.55rem 0.5rem', textAlign: 'center' }}>
@@ -1492,12 +1535,26 @@ export default function NovaVendaLote() {
                                         Parcela Zero
                                       </span>
                                     ) : (
-                                      <span>
-                                        <strong style={{ color: c.parcelasSelecionadas.length > 0 ? 'var(--color-primary)' : 'var(--color-text-main)' }}>
-                                          {c.parcelasSelecionadas.length}
-                                        </strong>{' '}
-                                        / {c.parcelasAbertas.length} abertas
-                                      </span>
+                                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.15rem' }}>
+                                        <span>
+                                          <strong style={{ color: c.parcelasSelecionadas.length > 0 ? 'var(--color-primary)' : 'var(--color-text-main)' }}>
+                                            {c.parcelasSelecionadas.length}
+                                          </strong>{' '}
+                                          / {c.parcelasAbertas.length} abertas
+                                        </span>
+                                        {!c.elegivelRefin && (
+                                          <span
+                                            title={c.motivoInelegivel}
+                                            style={{
+                                              color: 'var(--color-danger)',
+                                              fontWeight: 600,
+                                              fontSize: '0.7rem'
+                                            }}
+                                          >
+                                            {!c.prazo ? 'Coef. fora da faixa' : `Inelegível (máx. ${c.minParcelasRefin})`}
+                                          </span>
+                                        )}
+                                      </div>
                                     )}
                                   </td>
                                   <td style={{ padding: '0.55rem 0.5rem', textAlign: 'right', fontWeight: 500 }}>
@@ -1538,8 +1595,10 @@ export default function NovaVendaLote() {
                                                   <input
                                                     type="checkbox"
                                                     checked={isContractAllSelected}
+                                                    disabled={c.semParcelas || openIds.length === 0 || !c.elegivelRefin}
+                                                    title={!c.elegivelRefin ? c.motivoInelegivel : undefined}
                                                     onChange={() => handleToggleContrato(c)}
-                                                    style={{ cursor: 'pointer', verticalAlign: 'middle' }}
+                                                    style={{ cursor: c.semParcelas || openIds.length === 0 || !c.elegivelRefin ? 'not-allowed' : 'pointer', verticalAlign: 'middle' }}
                                                   />
                                                 </th>
                                                 <th style={{ width: '65px', textAlign: 'right', padding: '0.4rem' }}>Parcela</th>
@@ -1557,20 +1616,20 @@ export default function NovaVendaLote() {
                                               {c.parcelas.map(p => (
                                                 <tr
                                                   key={p.id}
-                                                  onClick={() => !p.isBaixada && handleToggleParcela(p.id)}
+                                                  onClick={() => !p.isBaixada && c.prazo > 0 && handleToggleParcela(p.id)}
                                                   style={{
-                                                    cursor: p.isBaixada ? 'not-allowed' : 'pointer',
+                                                    cursor: p.isBaixada || !c.prazo ? 'not-allowed' : 'pointer',
                                                     backgroundColor: selectedOpIds.includes(p.id)
                                                       ? 'rgba(79, 70, 229, 0.06)'
                                                       : 'transparent',
-                                                    opacity: p.isBaixada ? 0.6 : 1
+                                                    opacity: p.isBaixada || !c.prazo ? 0.6 : 1
                                                   }}
                                                 >
                                                   <td style={{ padding: '0.35rem 0.5rem', textAlign: 'center' }}>
                                                     <input
                                                       type="checkbox"
                                                       checked={selectedOpIds.includes(p.id)}
-                                                      disabled={p.isBaixada}
+                                                      disabled={p.isBaixada || !c.prazo}
                                                       readOnly
                                                       style={{ verticalAlign: 'middle' }}
                                                     />

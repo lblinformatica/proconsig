@@ -719,6 +719,9 @@ export default function EditarVenda(props: { params: Promise<{ id: string }> }) 
       if (!form.pix_chave) {
         return showAlert('Chave PIX Ausente', 'Por favor, informe a Chave PIX do cliente.');
       }
+      if (form.pix_tipo_chave?.toLowerCase() === 'cpf' && !validateCPF(form.pix_chave)) {
+        return showAlert('Chave PIX Inválida', 'A Chave PIX informada não é um CPF válido. Verifique os números digitados.');
+      }
     } else {
       return showAlert('Forma de Crédito Ausente', 'Por favor, informe a Forma de Crédito.');
     }

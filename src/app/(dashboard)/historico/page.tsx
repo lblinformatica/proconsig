@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
-import { History, Search, User, ChevronLeft, ChevronRight, Loader2, Eye } from 'lucide-react';
+import { History, Search, User, Loader2, Eye } from 'lucide-react';
 import Link from 'next/link';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 
 const PAGE_SIZE = 20;
 
@@ -12,6 +14,20 @@ export default function HistoricoSaldosPage() {
   const [history, setHistory] = useState<any[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(0);
+
+  type HistoricoSortField = 'venda_codigo' | 'tipo_operacao' | 'usuario_nome' | 'valor_original' | 'valor_novo' | 'created_at';
+  const [sortField, setSortField] = useState<HistoricoSortField | null>('created_at');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
+  const handleSort = (field: HistoricoSortField) => {
+    const nextDir = sortField === field ? (sortDirection === 'asc' ? 'desc' : 'asc') : (field === 'created_at' ? 'desc' : 'asc');
+    setSortField(field);
+    setSortDirection(nextDir);
+    setPage(0);
+    if (nivel !== '') {
+      fetchHistory(0, field, nextDir);
+    }
+  };
 
   const [filters, setFilters] = useState({
     vendaCodigo: '',
@@ -44,7 +60,7 @@ export default function HistoricoSaldosPage() {
   }, []);
 
   // 2. Load History data on page / filters change
-  const fetchHistory = async (p = page) => {
+  const fetchHistory = async (p = page, sField = sortField, sDir = sortDirection) => {
     setLoading(true);
     const from = p * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
@@ -53,7 +69,7 @@ export default function HistoricoSaldosPage() {
       .schema(DB_SCHEMA)
       .from('historico_saldos')
       .select('*, vendas!inner(id, venda_id, grupo, operacao, codigo_operacao, contrato)', { count: 'exact' })
-      .order('created_at', { ascending: false })
+      .order(sField || 'created_at', { ascending: sField ? sDir === 'asc' : false })
       .range(from, to);
 
     // Filter by allowed groups for financeiro users
@@ -183,17 +199,28 @@ export default function HistoricoSaldosPage() {
           </div>
         </div>
 
-        <div className="table-responsive">
-          <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <style>{`
+          .historico-report-table {
+            width: 100%;
+            border-collapse: collapse;
+          }
+          .historico-report-table th,
+          .historico-report-table td {
+            padding: 0.5rem 0.5rem !important;
+            font-size: 0.78rem !important;
+          }
+        `}</style>
+        <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+          <table className="table historico-report-table">
             <thead>
               <tr>
-                <th style={{ paddingLeft: '1.5rem' }}>Contrato</th>
-                <th>Operação</th>
-                <th>Usuário</th>
-                <th style={{ textAlign: 'right' }}>Valor Original</th>
-                <th style={{ textAlign: 'right' }}>Valor Novo</th>
-                <th style={{ textAlign: 'right' }}>Diferença</th>
-                <th style={{ paddingRight: '1.5rem', textAlign: 'right' }}>Data / Hora</th>
+                <SortableTh label="Contrato" field="venda_codigo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="125px" />
+                <SortableTh label="Operação" field="tipo_operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="125px" />
+                <SortableTh label="Usuário" field="usuario_nome" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="200px" />
+                <SortableTh label="Valor Original" field="valor_original" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="125px" />
+                <SortableTh label="Valor Novo" field="valor_novo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="125px" />
+                <th style={{ textAlign: 'right', width: '125px', whiteSpace: 'nowrap' }}>Diferença</th>
+                <SortableTh label="Data / Hora" field="created_at" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="140px" />
               </tr>
             </thead>
             <tbody>
@@ -218,8 +245,8 @@ export default function HistoricoSaldosPage() {
 
                   return (
                     <tr key={h.id}>
-                      <td style={{ paddingLeft: '1.5rem', fontWeight: 600 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                           {getContratoDisplay(parentVenda)}
                           {vendaId && (
                             <Link
@@ -227,12 +254,12 @@ export default function HistoricoSaldosPage() {
                               style={{ color: 'var(--color-primary)', display: 'inline-flex', alignItems: 'center' }}
                               title="Ver Venda"
                             >
-                              <Eye size={15} />
+                              <Eye size={14} />
                             </Link>
                           )}
                         </div>
                       </td>
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         <span className="badge" style={{
                           backgroundColor: h.tipo_operacao === 'Nova Venda' ? 'rgba(59, 130, 246, 0.1)' : 'rgba(16, 185, 129, 0.1)',
                           color: h.tipo_operacao === 'Nova Venda' ? '#3b82f6' : '#10b981'
@@ -240,13 +267,15 @@ export default function HistoricoSaldosPage() {
                           {h.tipo_operacao}
                         </span>
                       </td>
-                      <td>{h.usuario_nome || '-'}</td>
-                      <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{formatBRL(h.valor_original)}</td>
-                      <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{formatBRL(h.valor_novo)}</td>
-                      <td style={{ textAlign: 'right', fontFamily: 'monospace', color: diffColor, fontWeight: 'bold' }}>
+                      <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={h.usuario_nome || '-'}>
+                        {h.usuario_nome || '-'}
+                      </td>
+                      <td style={{ textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{formatBRL(h.valor_original)}</td>
+                      <td style={{ textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{formatBRL(h.valor_novo)}</td>
+                      <td style={{ textAlign: 'right', fontFamily: 'monospace', color: diffColor, fontWeight: 'bold', whiteSpace: 'nowrap' }}>
                         {diff > 0 ? '+' : ''}{formatBRL(diff)}
                       </td>
-                      <td style={{ paddingRight: '1.5rem', textAlign: 'right', color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
+                      <td style={{ textAlign: 'right', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                         {formatDate(h.created_at)}
                       </td>
                     </tr>
@@ -258,30 +287,16 @@ export default function HistoricoSaldosPage() {
         </div>
 
         {/* PAGINAÇÃO */}
-        {!loading && totalPages > 1 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1.5rem', borderTop: '1px solid var(--color-border)' }}>
-            <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-              Página {page + 1} de {totalPages}
-            </span>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button
-                className="btn btn-secondary"
-                style={{ padding: '0.5rem' }}
-                disabled={page === 0}
-                onClick={() => handlePageChange(page - 1)}
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                className="btn btn-secondary"
-                style={{ padding: '0.5rem' }}
-                disabled={page >= totalPages - 1}
-                onClick={() => handlePageChange(page + 1)}
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-          </div>
+        {!loading && (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalCount}
+            itemLabel="registros"
+            onPageChange={handlePageChange}
+            showWhenSinglePage={totalCount > 0}
+            padding="1.5rem"
+          />
         )}
       </div>
     </div>

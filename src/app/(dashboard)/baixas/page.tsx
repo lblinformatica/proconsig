@@ -3,9 +3,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 import {
   Search,
   Upload,
+  Download,
   Trash2,
   X,
   CheckSquare,
@@ -13,8 +16,6 @@ import {
   History,
   CheckCircle2,
   AlertCircle,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   Copy
 } from 'lucide-react';
@@ -30,6 +31,20 @@ export default function BaixasPage() {
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
 
+  type BaixaSortField = 'cpf' | 'nome' | 'operacao' | 'parcela' | 'vencimento' | 'data_baixa' | 'nome_arquivo';
+  const [sortField, setSortField] = useState<BaixaSortField | null>('nome');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: BaixaSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'data_baixa' ? 'desc' : 'asc');
+    }
+    setPage(0);
+  };
+
   const [showImportModal, setShowImportModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -37,6 +52,7 @@ export default function BaixasPage() {
   const [showConfirmDelete, setShowConfirmDelete] = useState<{ nome_arquivo: string; data_importacao: string } | null>(null);
   const [singleDeleteId, setSingleDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [notification, setNotification] = useState<{
@@ -74,22 +90,27 @@ export default function BaixasPage() {
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
 
-    let query = supabase.schema(DB_SCHEMA).from('baixas').select('*', { count: 'exact' })
-      .order('nome', { ascending: true })
-      .order('operacao', { ascending: true })
-      .order('vencimento', { ascending: true })
-      .range(from, to);
-
-    let searchParam = search;
-    if (search.includes('.') || search.includes('-')) {
-      const onlyNumbers = search.replace(/[^\d]/g, '');
-      if (onlyNumbers.length >= 11) {
-        searchParam = onlyNumbers;
-      }
+    let query = supabase.schema(DB_SCHEMA).from('baixas').select('*', { count: 'exact' });
+    if (sortField) {
+      query = query.order(sortField, { ascending: sortDirection === 'asc' });
+    } else {
+      query = query
+        .order('nome', { ascending: true })
+        .order('operacao', { ascending: true })
+        .order('vencimento', { ascending: true });
     }
+    query = query.range(from, to);
 
     if (search) {
-      query = query.or(`nome.ilike.%${searchParam}%,cpf.ilike.%${searchParam}%,operacao.ilike.%${searchParam}%`);
+      const onlyNumbers = search.replace(/\D/g, '');
+      if (onlyNumbers.length >= 3) {
+        const formattedSearch = formatCPF(onlyNumbers);
+        query = query.or(
+          `nome.ilike.%${search}%,operacao.ilike.%${search}%,cpf.ilike.%${onlyNumbers}%,cpf.ilike.%${formattedSearch}%`
+        );
+      } else {
+        query = query.or(`nome.ilike.%${search}%,cpf.ilike.%${search}%,operacao.ilike.%${search}%`);
+      }
     }
 
     const { data, count, error } = await query;
@@ -97,7 +118,7 @@ export default function BaixasPage() {
     if (data) setData(data);
     if (count !== null) setTotal(count);
     setLoading(false);
-  }, [page, search]);
+  }, [page, search, sortField, sortDirection]);
 
   const fetchHistory = useCallback(async () => {
     const { data, error } = await supabase.schema(DB_SCHEMA).from('baixas').select('nome_arquivo, data_importacao').order('data_importacao', { ascending: false });
@@ -162,12 +183,20 @@ export default function BaixasPage() {
           return null;
         };
 
+        let invalidCpfCount = 0;
         const toInsert = rows.map(row => {
           const valorRaw = findVal(row, ['valor', 'parcela', 'vlr parcela', 'vlr']);
           const valor = parseFloat(String(valorRaw || '0').replace(',', '.')) || 0;
+          const rawDigits = String(findVal(row, ['cpf', 'cpf cliente']) || '').replace(/\D/g, '');
+          const paddedDigits = rawDigits && rawDigits.length <= 11 ? rawDigits.padStart(11, '0') : rawDigits;
+
+          if (!paddedDigits || !validateCPF(paddedDigits)) {
+            if (rawDigits) invalidCpfCount++;
+            return null;
+          }
 
           return {
-            cpf: String(findVal(row, ['cpf', 'cpf cliente']) || '').replace(/[^\d]/g, ''),
+            cpf: formatCPF(paddedDigits),
             nome: String(findVal(row, ['nome', 'cliente', 'nome cliente']) || ''),
             operacao: String(findVal(row, ['operacao', 'operação', 'op', 'contrato']) || ''),
             parcela: valor,
@@ -176,10 +205,13 @@ export default function BaixasPage() {
             nome_arquivo: file.name,
             data_importacao: now
           };
-        }).filter(r => r.cpf && r.operacao && r.parcela > 0 && r.vencimento && r.data_baixa);
+        }).filter((r): r is NonNullable<typeof r> =>
+          Boolean(r && r.cpf && r.operacao && r.parcela > 0 && r.vencimento && r.data_baixa)
+        );
 
         if (toInsert.length === 0) {
-          showAlert('Erro na Importação', 'Não foi possível encontrar registros válidos no arquivo. Verifique se as colunas (CPF, Operação, Parcela, Vencimento e Data Baixa) estão presentes e preenchidas corretamente.', 'danger');
+          const extraMsg = invalidCpfCount > 0 ? ` (${invalidCpfCount} registro(s) com CPF inválido)` : '';
+          showAlert('Erro na Importação', `Não foi possível encontrar registros válidos no arquivo. Verifique se as colunas (CPF, Operação, Parcela, Vencimento e Data Baixa) estão presentes e preenchidas corretamente.${extraMsg}`, 'danger');
           setImporting(false);
           return;
         }
@@ -189,7 +221,8 @@ export default function BaixasPage() {
         const seenInFile = new Set<string>();
         for (const r of toInsert) {
           const mesAno = r.vencimento!.substring(0, 7);
-          const key = `${r.cpf}-${r.operacao}-${mesAno}`;
+          const cpfDigits = r.cpf.replace(/\D/g, '');
+          const key = `${cpfDigits}-${r.operacao}-${mesAno}`;
           if (!seenInFile.has(key)) {
             seenInFile.add(key);
             uniqueToInsert.push(r);
@@ -203,15 +236,20 @@ export default function BaixasPage() {
         }
 
         // 2. Evitar duplicados contra o banco de dados baseado em CPF + OPERACAO + MES_ANO (YYYY-MM)
-        const cpfs = Array.from(new Set(uniqueToInsert.map(r => r.cpf)));
+        const formattedCpfs = Array.from(new Set(uniqueToInsert.map(r => r.cpf)));
+        const rawCpfs = Array.from(new Set(uniqueToInsert.map(r => r.cpf.replace(/\D/g, ''))));
+        const allCpfVariants = Array.from(new Set([...formattedCpfs, ...rawCpfs]));
         const { data: existing } = await supabase.schema(DB_SCHEMA).from('baixas')
           .select('cpf, operacao, vencimento')
-          .in('cpf', cpfs);
+          .in('cpf', allCpfVariants);
 
-        const existingKeys = new Set(existing?.map(e => `${e.cpf}-${e.operacao}-${e.vencimento ? e.vencimento.substring(0, 7) : ''}`) || []);
+        const existingKeys = new Set(
+          existing?.map(e => `${String(e.cpf || '').replace(/\D/g, '')}-${e.operacao}-${e.vencimento ? e.vencimento.substring(0, 7) : ''}`) || []
+        );
         const finalToInsert = uniqueToInsert.filter(r => {
           const mesAno = r.vencimento!.substring(0, 7);
-          return !existingKeys.has(`${r.cpf}-${r.operacao}-${mesAno}`);
+          const cpfDigits = r.cpf.replace(/\D/g, '');
+          return !existingKeys.has(`${cpfDigits}-${r.operacao}-${mesAno}`);
         });
 
         if (finalToInsert.length === 0) {
@@ -225,10 +263,15 @@ export default function BaixasPage() {
 
         if (error) throw error;
 
-        showAlert('Sucesso', `${finalToInsert.length} novos registros importados com sucesso!`, 'success');
+        const details: string[] = [];
         if (finalToInsert.length < uniqueToInsert.length) {
-          showAlert('Importação Parcial', `${uniqueToInsert.length - finalToInsert.length} registros foram ignorados por já existirem.`, 'primary');
+          details.push(`${uniqueToInsert.length - finalToInsert.length} já existente(s)`);
         }
+        if (invalidCpfCount > 0) {
+          details.push(`${invalidCpfCount} com CPF inválido`);
+        }
+        const suffix = details.length > 0 ? ` Ignorados: ${details.join(', ')}.` : '';
+        showAlert('Sucesso', `${finalToInsert.length} novo(s) registro(s) importado(s) com sucesso!${suffix}`, 'success');
         fetchBaixas();
         setShowImportModal(false);
       } catch (err: any) {
@@ -260,6 +303,76 @@ export default function BaixasPage() {
     setIsDeleting(false);
   };
 
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const allRows: any[] = [];
+      let batchPage = 0;
+      const batchSize = 1000;
+      let hasMore = true;
+
+      while (hasMore) {
+        let query = supabase.schema(DB_SCHEMA).from('baixas').select('*');
+        if (sortField) {
+          query = query.order(sortField, { ascending: sortDirection === 'asc' });
+        } else {
+          query = query
+            .order('nome', { ascending: true })
+            .order('operacao', { ascending: true })
+            .order('vencimento', { ascending: true });
+        }
+
+        if (search) {
+          const onlyNumbers = search.replace(/\D/g, '');
+          if (onlyNumbers.length >= 3) {
+            const formattedSearch = formatCPF(onlyNumbers);
+            query = query.or(
+              `nome.ilike.%${search}%,operacao.ilike.%${search}%,cpf.ilike.%${onlyNumbers}%,cpf.ilike.%${formattedSearch}%`
+            );
+          } else {
+            query = query.or(`nome.ilike.%${search}%,cpf.ilike.%${search}%,operacao.ilike.%${search}%`);
+          }
+        }
+
+        const { data: batchData, error } = await query.range(batchPage * batchSize, (batchPage + 1) * batchSize - 1);
+        if (error) throw error;
+
+        if (batchData && batchData.length > 0) {
+          allRows.push(...batchData);
+          if (batchData.length < batchSize) hasMore = false;
+          else batchPage++;
+        } else {
+          hasMore = false;
+        }
+      }
+
+      if (allRows.length === 0) {
+        showAlert('Aviso', 'Nenhuma baixa encontrada para exportar.', 'primary');
+        return;
+      }
+
+      const exportData = allRows.map(item => ({
+        'CPF': formatCPF(item.cpf || ''),
+        'Nome': item.nome || '',
+        'Contrato': item.operacao || '',
+        'Parcela': Number(item.parcela || 0),
+        'Vencimento': item.vencimento ? new Date(item.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : '',
+        'Data Baixa': item.data_baixa ? new Date(item.data_baixa + 'T12:00:00').toLocaleDateString('pt-BR') : '',
+        'Arquivo': item.nome_arquivo || '',
+        'Importado em': item.data_importacao ? new Date(item.data_importacao).toLocaleString('pt-BR') : ''
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(exportData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Baixas');
+      XLSX.writeFile(wb, `baixas_${new Date().toISOString().split('T')[0]}.xlsx`);
+    } catch (err: any) {
+      showAlert('Erro', 'Falha ao exportar baixas: ' + (err.message || err), 'danger');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <>
       <div className="animate-fade-in" style={{ width: '100%', maxWidth: '1400px', margin: '0 auto' }}>
@@ -269,6 +382,9 @@ export default function BaixasPage() {
             <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerenciamento de pagamentos e baixas de contratos.</p>
           </div>
           <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <button onClick={handleExport} disabled={exporting || loading} className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Download size={18} /> {exporting ? 'Exportando...' : 'Exportar'}
+            </button>
             <button onClick={() => { setShowHistoryModal(true); fetchHistory(); }} className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <History size={18} /> Histórico
             </button>
@@ -295,18 +411,29 @@ export default function BaixasPage() {
         </div>
 
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '1000px' }}>
+          <style>{`
+            .baixas-report-table {
+              width: 100%;
+              border-collapse: collapse;
+            }
+            .baixas-report-table th,
+            .baixas-report-table td {
+              padding: 0.5rem 0.5rem !important;
+              font-size: 0.78rem !important;
+            }
+          `}</style>
+          <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <table className="table baixas-report-table">
               <thead>
-                <tr style={{ background: 'var(--color-bg-body)', borderBottom: '1px solid var(--color-border)' }}>
-                  <th style={{ padding: '1rem', textAlign: 'left', fontSize: '0.75rem', color: 'var(--color-text-muted)', width: '150px' }}>CPF</th>
-                  <th style={{ padding: '1rem', textAlign: 'left', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Nome</th>
-                  <th style={{ padding: '1rem', textAlign: 'left', fontSize: '0.75rem', color: 'var(--color-text-muted)', width: '100px' }}>Contrato</th>
-                  <th style={{ padding: '1rem', textAlign: 'right', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Parcela</th>
-                  <th style={{ padding: '1rem', textAlign: 'center', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Vencimento</th>
-                  <th style={{ padding: '1rem', textAlign: 'center', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Data Baixa</th>
-                  <th style={{ padding: '1rem', textAlign: 'left', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Arquivo</th>
-                  <th style={{ padding: '1rem', textAlign: 'center', fontSize: '0.75rem', color: 'var(--color-text-muted)', width: '80px' }}>Ações</th>
+                <tr>
+                  <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="135px" />
+                  <SortableTh label="Nome" field="nome" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="230px" />
+                  <SortableTh label="Contrato" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="95px" />
+                  <SortableTh label="Parcela" field="parcela" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="105px" />
+                  <SortableTh label="Vencimento" field="vencimento" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="105px" />
+                  <SortableTh label="Data Baixa" field="data_baixa" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="105px" />
+                  <SortableTh label="Arquivo" field="nome_arquivo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="190px" />
+                  <th style={{ textAlign: 'center', width: '65px', whiteSpace: 'nowrap' }}>Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -316,9 +443,9 @@ export default function BaixasPage() {
                   <tr><td colSpan={8} style={{ padding: '4rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Nenhuma baixa encontrada.</td></tr>
                 ) : (
                   data.map((item) => (
-                    <tr key={item.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '1rem' }}>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-main)', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <tr key={item.id}>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ color: 'var(--color-text-main)', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                           {formatCPF(item.cpf)}
                           <button
                             onClick={() => {
@@ -332,20 +459,24 @@ export default function BaixasPage() {
                           </button>
                         </div>
                       </td>
-                      <td style={{ padding: '1rem', fontSize: '0.875rem', fontWeight: 600 }}>{item.nome}</td>
-                      <td style={{ padding: '1rem', fontSize: '0.875rem' }}>{item.operacao}</td>
-                      <td style={{ padding: '1rem', fontSize: '0.875rem', textAlign: 'right', fontWeight: 600 }}>R$ {item.parcela.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                      <td style={{ padding: '1rem', fontSize: '0.875rem', textAlign: 'center' }}>{item.vencimento ? new Date(item.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}</td>
-                      <td style={{ padding: '1rem', fontSize: '0.875rem', textAlign: 'center', color: 'var(--color-success)', fontWeight: 600 }}>{item.data_baixa ? new Date(item.data_baixa + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}</td>
-                      <td style={{ padding: '1rem', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>{item.nome_arquivo}</td>
-                      <td style={{ padding: '1rem', textAlign: 'center' }}>
+                      <td style={{ fontWeight: 600, maxWidth: '230px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome}>
+                        {item.nome}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap', fontWeight: 600, color: 'var(--color-primary)' }}>{item.operacao}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>R$ {item.parcela.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>{item.vencimento ? new Date(item.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}</td>
+                      <td style={{ textAlign: 'center', color: 'var(--color-success)', fontWeight: 600, whiteSpace: 'nowrap' }}>{item.data_baixa ? new Date(item.data_baixa + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}</td>
+                      <td style={{ color: 'var(--color-text-muted)', maxWidth: '190px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome_arquivo}>
+                        {item.nome_arquivo}
+                      </td>
+                      <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                         <button
                           onClick={() => setSingleDeleteId(item.id)}
                           className="btn btn-secondary"
-                          style={{ padding: '0.4rem', color: 'var(--color-danger)', border: 'none', background: 'transparent' }}
+                          style={{ padding: '0.3rem', color: 'var(--color-danger)', border: 'none', background: 'transparent' }}
                           title="Excluir Baixa"
                         >
-                          <Trash2 size={16} />
+                          <Trash2 size={15} />
                         </button>
                       </td>
                     </tr>
@@ -355,14 +486,15 @@ export default function BaixasPage() {
             </table>
           </div>
 
-          <div style={{ padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--color-bg-body)' }}>
-            <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>Total: <strong>{total}</strong> registros</span>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} className="btn btn-secondary" style={{ padding: '0.5rem' }}><ChevronLeft size={18} /></button>
-              <span style={{ display: 'flex', alignItems: 'center', padding: '0 1rem', fontSize: '0.875rem' }}>Página {page + 1}</span>
-              <button onClick={() => setPage(p => p + 1)} disabled={(page + 1) * PAGE_SIZE >= total} className="btn btn-secondary" style={{ padding: '0.5rem' }}><ChevronRight size={18} /></button>
-            </div>
-          </div>
+          <Pagination
+            page={page}
+            totalPages={Math.ceil(total / PAGE_SIZE)}
+            totalItems={total}
+            itemLabel="registros"
+            onPageChange={setPage}
+            showWhenSinglePage={true}
+            padding="1rem 1.25rem"
+          />
         </div>
 
       </div>

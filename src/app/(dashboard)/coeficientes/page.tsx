@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { Edit2, Trash2, Search, Plus, Percent, Check, X } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
 import { useRouter } from 'next/navigation';
 import { Coeficiente } from '@/lib/coeficientes';
 
@@ -14,6 +15,19 @@ export default function CoeficientesPage() {
   const [search, setSearch] = useState('');
   const [nivel, setNivel] = useState('');
   const [saving, setSaving] = useState(false);
+
+  type CoefSortField = 'prazo' | 'coef_min' | 'coef_max' | 'min_parcelas_refin' | 'ativo';
+  const [sortField, setSortField] = useState<CoefSortField | null>('prazo');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: CoefSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
 
   // Modal State for Add / Edit
   const [showModal, setShowModal] = useState(false);
@@ -252,15 +266,23 @@ export default function CoeficientesPage() {
     );
   };
 
-  // Filter list by search term
-  const filteredCoeficientes = coeficientes.filter(c => {
-    if (!search.trim()) return true;
-    const term = search.trim().toLowerCase();
-    const prazoStr = `${c.prazo}x`;
-    const minStr = String(c.coef_min);
-    const maxStr = String(c.coef_max);
-    return prazoStr.includes(term) || String(c.prazo).includes(term) || minStr.includes(term) || maxStr.includes(term);
-  });
+  // Filter and sort list by search term
+  const filteredCoeficientes = coeficientes
+    .filter(c => {
+      if (!search.trim()) return true;
+      const term = search.trim().toLowerCase();
+      const prazoStr = `${c.prazo}x`;
+      const minStr = String(c.coef_min);
+      const maxStr = String(c.coef_max);
+      return prazoStr.includes(term) || String(c.prazo).includes(term) || minStr.includes(term) || maxStr.includes(term);
+    })
+    .sort((a, b) => {
+      if (!sortField) return 0;
+      const dir = sortDirection === 'asc' ? 1 : -1;
+      if (sortField === 'ativo') return dir * (Number(Boolean(a.ativo)) - Number(Boolean(b.ativo)));
+      if (sortField === 'min_parcelas_refin') return dir * ((a.min_parcelas_refin ?? 0) - (b.min_parcelas_refin ?? 0));
+      return dir * (Number(a[sortField] ?? 0) - Number(b[sortField] ?? 0));
+    });
 
   return (
     <>
@@ -444,55 +466,67 @@ export default function CoeficientesPage() {
               Nenhum coeficiente encontrado.
             </div>
           ) : (
-            <div className="table-wrapper">
-              <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr>
-                    <th style={{ textAlign: 'left' }}>Prazo</th>
-                    <th style={{ textAlign: 'left' }}>Coeficiente Mínimo</th>
-                    <th style={{ textAlign: 'left' }}>Coeficiente Máximo</th>
-                    <th style={{ textAlign: 'left' }}>Faixa de Aplicação</th>
-                    <th style={{ textAlign: 'center' }}>Mínimo Parcelas Refinanciamento</th>
-                    <th style={{ textAlign: 'center' }}>Status</th>
-                    <th style={{ textAlign: 'right' }}>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredCoeficientes.map(item => (
-                    <tr key={item.id}>
-                      <td style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--color-primary)' }}>
-                        {item.prazo}x
-                      </td>
-                      <td style={{ fontSize: '0.9rem', fontWeight: 600 }}>
-                        {Number(item.coef_min).toFixed(6).replace('.', ',')}
-                      </td>
-                      <td style={{ fontSize: '0.9rem', fontWeight: 600 }}>
-                        {Number(item.coef_max).toFixed(6).replace('.', ',')}
-                      </td>
-                      <td style={{ fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
-                        {Number(item.coef_min).toFixed(4).replace('.', ',')} até {Number(item.coef_max).toFixed(4).replace('.', ',')}
-                      </td>
-                      <td style={{ textAlign: 'center', fontWeight: 600, fontSize: '0.9rem' }}>
-                        {item.min_parcelas_refin ?? '-'}
-                      </td>
-                      <td style={{ textAlign: 'center' }}>
-                        <button
-                          onClick={() => handleToggleStatus(item)}
-                          style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
-                          title={item.ativo ? 'Clique para inativar' : 'Clique para ativar'}
-                        >
-                          {item.ativo ? (
-                            <span className="badge badge-success" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                              <Check size={12} /> Ativo
-                            </span>
-                          ) : (
-                            <span className="badge badge-warning" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                              <X size={12} /> Inativo
-                            </span>
-                          )}
-                        </button>
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
+            <>
+              <style>{`
+                .coeficientes-report-table {
+                  width: 100%;
+                  border-collapse: collapse;
+                }
+                .coeficientes-report-table th,
+                .coeficientes-report-table td {
+                  padding: 0.5rem 0.5rem !important;
+                  font-size: 0.78rem !important;
+                }
+              `}</style>
+              <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                <table className="table coeficientes-report-table">
+                  <thead>
+                    <tr>
+                      <SortableTh label="Prazo" field="prazo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="80px" />
+                      <SortableTh label="Coeficiente Mínimo" field="coef_min" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="145px" />
+                      <SortableTh label="Coeficiente Máximo" field="coef_max" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="145px" />
+                      <SortableTh label="Faixa de Aplicação" field="coef_min" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="165px" />
+                      <SortableTh label="Mínimo Parcelas Refinanciamento" field="min_parcelas_refin" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="215px" />
+                      <SortableTh label="Status" field="ativo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="95px" />
+                      <th style={{ textAlign: 'right', whiteSpace: 'nowrap', width: '90px' }}>Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCoeficientes.map(item => (
+                      <tr key={item.id}>
+                        <td style={{ fontWeight: 700, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
+                          {item.prazo}x
+                        </td>
+                        <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                          {Number(item.coef_min).toFixed(6).replace('.', ',')}
+                        </td>
+                        <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                          {Number(item.coef_max).toFixed(6).replace('.', ',')}
+                        </td>
+                        <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                          {Number(item.coef_min).toFixed(4).replace('.', ',')} até {Number(item.coef_max).toFixed(4).replace('.', ',')}
+                        </td>
+                        <td style={{ textAlign: 'center', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                          {item.min_parcelas_refin ?? '-'}
+                        </td>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <button
+                            onClick={() => handleToggleStatus(item)}
+                            style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 }}
+                            title={item.ativo ? 'Clique para inativar' : 'Clique para ativar'}
+                          >
+                            {item.ativo ? (
+                              <span className="badge badge-success" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                                <Check size={12} /> Ativo
+                              </span>
+                            ) : (
+                              <span className="badge badge-warning" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                                <X size={12} /> Inativo
+                              </span>
+                            )}
+                          </button>
+                        </td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
                           <button
                             onClick={() => handleOpenEdit(item)}
@@ -517,6 +551,7 @@ export default function CoeficientesPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       </div>

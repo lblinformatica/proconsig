@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
 import { Edit2, Trash2, Search, Plus, Landmark, X, Filter } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
 import { useRouter } from 'next/navigation';
 import { formatGrupoLabel } from '@/lib/formatters';
 
@@ -33,6 +34,19 @@ export default function ContasPage() {
   const [grupoFilter, setGrupoFilter] = useState('');
   const [credoraFilter, setCredoraFilter] = useState('');
   const [saving, setSaving] = useState(false);
+
+  type ContaSortField = 'grupo' | 'nome_grupo' | 'conta_ativacao' | 'empresa_ativacao' | 'empresa_credora' | 'exibir_bordero';
+  const [sortField, setSortField] = useState<ContaSortField | null>('empresa_ativacao');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: ContaSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
 
   const isAdmin = userNivel === 'admin';
 
@@ -335,25 +349,46 @@ export default function ContasPage() {
     }
   };
 
-  // Filter list by search term, group and empresa credora
-  const filteredContas = contas.filter(c => {
-    if (grupoFilter && String(c.grupo) !== grupoFilter) return false;
-    if (credoraFilter && (c.empresa_credora || '').trim().toUpperCase() !== credoraFilter) return false;
-    if (!search.trim()) return true;
-    const term = search.trim().toLowerCase();
-    const contaStr = String(c.conta_ativacao);
-    const empAtivStr = (c.empresa_ativacao || '').toLowerCase();
-    const empCredStr = (c.empresa_credora || '').toLowerCase();
-    const nomeGrupoStr = (c.nome_grupo || '').toLowerCase();
-    const grupoStr = `grupo ${c.grupo}`;
-    return (
-      contaStr.includes(term) ||
-      empAtivStr.includes(term) ||
-      empCredStr.includes(term) ||
-      nomeGrupoStr.includes(term) ||
-      grupoStr.includes(term)
-    );
-  });
+  // Filter and sort list by search term, group and empresa credora
+  const filteredContas = contas
+    .filter(c => {
+      if (grupoFilter && String(c.grupo) !== grupoFilter) return false;
+      if (credoraFilter && (c.empresa_credora || '').trim().toUpperCase() !== credoraFilter) return false;
+      if (!search.trim()) return true;
+      const term = search.trim().toLowerCase();
+      const contaStr = String(c.conta_ativacao);
+      const empAtivStr = (c.empresa_ativacao || '').toLowerCase();
+      const empCredStr = (c.empresa_credora || '').toLowerCase();
+      const nomeGrupoStr = (c.nome_grupo || '').toLowerCase();
+      const grupoStr = `grupo ${c.grupo}`;
+      return (
+        contaStr.includes(term) ||
+        empAtivStr.includes(term) ||
+        empCredStr.includes(term) ||
+        nomeGrupoStr.includes(term) ||
+        grupoStr.includes(term)
+      );
+    })
+    .sort((a, b) => {
+      if (!sortField) return 0;
+      const dir = sortDirection === 'asc' ? 1 : -1;
+      switch (sortField) {
+        case 'grupo':
+          return dir * (Number(a.grupo) - Number(b.grupo));
+        case 'conta_ativacao':
+          return dir * (Number(a.conta_ativacao) - Number(b.conta_ativacao));
+        case 'nome_grupo':
+          return dir * (a.nome_grupo || getDefaultNomeGrupo(String(a.grupo)) || '').localeCompare(b.nome_grupo || getDefaultNomeGrupo(String(b.grupo)) || '', 'pt-BR');
+        case 'empresa_ativacao':
+          return dir * (a.empresa_ativacao || '').localeCompare(b.empresa_ativacao || '', 'pt-BR');
+        case 'empresa_credora':
+          return dir * (a.empresa_credora || '').localeCompare(b.empresa_credora || '', 'pt-BR');
+        case 'exibir_bordero':
+          return dir * (Number(a.exibir_bordero !== false) - Number(b.exibir_bordero !== false));
+        default:
+          return 0;
+      }
+    });
 
   return (
     <>
@@ -601,72 +636,85 @@ export default function ContasPage() {
               Nenhuma conta encontrada.
             </div>
           ) : (
-            <div className="table-wrapper">
-              <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr>
-                    <th style={{ textAlign: 'center', width: '90px' }}>Grupo</th>
-                    <th style={{ textAlign: 'left', width: '140px' }}>Nome Grupo</th>
-                    <th style={{ textAlign: 'center', width: '140px' }}>Conta Ativação</th>
-                    <th style={{ textAlign: 'left' }}>Empresa de Ativação</th>
-                    <th style={{ textAlign: 'left' }}>Empresa Credora</th>
-                    <th style={{ textAlign: 'center', width: '130px' }}>Exibir Borderô</th>
-                    {isAdmin && <th style={{ textAlign: 'right', width: '120px' }}>Ações</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredContas.map(item => (
-                    <tr key={item.id}>
-                      <td style={{ textAlign: 'center', fontWeight: 700, fontSize: '0.95rem' }}>
-                        {item.grupo}
-                      </td>
-                      <td style={{ fontSize: '0.9rem', fontWeight: 600 }}>
-                        {item.nome_grupo || getDefaultNomeGrupo(String(item.grupo)) || '-'}
-                      </td>
-                      <td style={{ textAlign: 'center', fontWeight: 700, fontSize: '1rem', color: 'var(--color-primary)' }}>
-                        {item.conta_ativacao}
-                      </td>
-                      <td style={{ fontSize: '0.92rem', fontWeight: 600 }}>
-                        {item.empresa_ativacao}
-                      </td>
-                      <td style={{ fontSize: '0.9rem', color: 'var(--color-text-muted)', fontWeight: 500 }}>
-                        {item.empresa_credora}
-                      </td>
-                      <td style={{ textAlign: 'center', fontSize: '0.85rem' }}>
-                        <span
-                          className={`badge ${item.exibir_bordero === false ? 'badge-danger' : 'badge-success'}`}
-                          style={{ fontWeight: 600 }}
-                        >
-                          {item.exibir_bordero === false ? 'Não' : 'Sim'}
-                        </span>
-                      </td>
-                      {isAdmin && (
-                        <td style={{ textAlign: 'right' }}>
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-                            <button
-                              onClick={() => handleOpenEdit(item)}
-                              className="btn btn-secondary"
-                              style={{ padding: '0.4rem' }}
-                              title="Editar"
-                            >
-                              <Edit2 size={16} />
-                            </button>
-                            <button
-                              onClick={() => handleDelete(item)}
-                              className="btn btn-secondary"
-                              style={{ padding: '0.4rem', color: 'var(--color-danger)' }}
-                              title="Excluir"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        </td>
-                      )}
+            <>
+              <style>{`
+                .contas-report-table {
+                  width: 100%;
+                  border-collapse: collapse;
+                }
+                .contas-report-table th,
+                .contas-report-table td {
+                  padding: 0.5rem 0.5rem !important;
+                  font-size: 0.78rem !important;
+                }
+              `}</style>
+              <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                <table className="table contas-report-table">
+                  <thead>
+                    <tr>
+                      <SortableTh label="Grupo" field="grupo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="75px" />
+                      <SortableTh label="Nome Grupo" field="nome_grupo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="125px" />
+                      <SortableTh label="Conta Ativação" field="conta_ativacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="130px" />
+                      <SortableTh label="Empresa de Ativação" field="empresa_ativacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="230px" />
+                      <SortableTh label="Empresa Credora" field="empresa_credora" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="230px" />
+                      <SortableTh label="Exibir Borderô" field="exibir_bordero" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="120px" />
+                      {isAdmin && <th style={{ textAlign: 'right', width: '95px', whiteSpace: 'nowrap' }}>Ações</th>}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {filteredContas.map(item => (
+                      <tr key={item.id}>
+                        <td style={{ textAlign: 'center', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                          {item.grupo}
+                        </td>
+                        <td style={{ fontWeight: 600, maxWidth: '125px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome_grupo || getDefaultNomeGrupo(String(item.grupo)) || '-'}>
+                          {item.nome_grupo || getDefaultNomeGrupo(String(item.grupo)) || '-'}
+                        </td>
+                        <td style={{ textAlign: 'center', fontWeight: 700, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
+                          {item.conta_ativacao}
+                        </td>
+                        <td style={{ fontWeight: 600, maxWidth: '230px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.empresa_ativacao}>
+                          {item.empresa_ativacao}
+                        </td>
+                        <td style={{ color: 'var(--color-text-muted)', fontWeight: 500, maxWidth: '230px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.empresa_credora}>
+                          {item.empresa_credora}
+                        </td>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <span
+                            className={`badge ${item.exibir_bordero === false ? 'badge-danger' : 'badge-success'}`}
+                            style={{ fontWeight: 600 }}
+                          >
+                            {item.exibir_bordero === false ? 'Não' : 'Sim'}
+                          </span>
+                        </td>
+                        {isAdmin && (
+                          <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}>
+                              <button
+                                onClick={() => handleOpenEdit(item)}
+                                className="btn btn-secondary"
+                                style={{ padding: '0.3rem' }}
+                                title="Editar"
+                              >
+                                <Edit2 size={15} />
+                              </button>
+                              <button
+                                onClick={() => handleDelete(item)}
+                                className="btn btn-secondary"
+                                style={{ padding: '0.3rem', color: 'var(--color-danger)' }}
+                                title="Excluir"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </div>

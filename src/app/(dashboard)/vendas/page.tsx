@@ -3,9 +3,11 @@
 import { useEffect, useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
-import { Edit2, Trash2, Search, Plus, ChevronLeft, ChevronRight, Filter, Copy, Check, Eye, Lock, Calculator, Download, X } from 'lucide-react';
+import { Edit2, Trash2, Search, Plus, Filter, Copy, Check, Eye, Lock, Calculator, Download, X } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 
 const PAGE_SIZE = 50;
 
@@ -26,6 +28,20 @@ function VendasListContent() {
   const [exporting, setExporting] = useState(false);
   const [sumModalData, setSumModalData] = useState<{ cpf: string; name: string; vendas: any[]; total: number } | null>(null);
   const [loadingSumModal, setLoadingSumModal] = useState(false);
+
+  type VendaSortField = 'codigo_operacao' | 'created_at' | 'cpf' | 'operacao' | 'valor' | 'parcela' | 'abat' | 'corretor' | 'status';
+  const [sortField, setSortField] = useState<VendaSortField | null>('created_at');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
+  const handleSort = (field: VendaSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'created_at' ? 'desc' : 'asc');
+    }
+    setPage(0);
+  };
 
   const [notification, setNotification] = useState<{
     isOpen: boolean;
@@ -143,7 +159,7 @@ function VendasListContent() {
       .schema(DB_SCHEMA)
       .from('vendas')
       .select(selectFields, { count: 'exact' })
-      .order('created_at', { ascending: false })
+      .order(sortField || 'created_at', { ascending: sortField ? sortDirection === 'asc' : false })
       .range(from, to);
 
     // Separar Vendas Avulsas de Vendas em Lote
@@ -175,7 +191,7 @@ function VendasListContent() {
     if (data) setVendas(data);
     if (count !== null) setTotal(count);
     setLoading(false);
-  }, [page, search, nivel, userId, allowedGroups, isLoteMode]);
+  }, [page, search, nivel, userId, allowedGroups, isLoteMode, sortField, sortDirection]);
 
   useEffect(() => {
     setPage(0);
@@ -183,7 +199,7 @@ function VendasListContent() {
 
   useEffect(() => {
     if (nivel !== '') fetchVendas();
-  }, [page, search, nivel, userId, allowedGroups, isLoteMode]);
+  }, [page, search, nivel, userId, allowedGroups, isLoteMode, sortField, sortDirection, fetchVendas]);
 
   const handleDelete = async (id: string) => {
     // Verifica se a venda está paga antes de permitir exclusão
@@ -460,64 +476,94 @@ function VendasListContent() {
             </div>
           ) : (
             <>
-              <div className="table-wrapper">
-                <table className="table">
+              <style>{`
+                .vendas-report-table {
+                  width: 100%;
+                  border-collapse: collapse;
+                }
+                .vendas-report-table th,
+                .vendas-report-table td {
+                  padding: 0.5rem 0.45rem !important;
+                  font-size: 0.78rem !important;
+                }
+              `}</style>
+              <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                <table className="table vendas-report-table">
                   <thead>
                     <tr>
-                      <th>Contrato</th>
-                      <th>Data</th>
-                      <th>Cliente / CPF</th>
-                      <th>Operação</th>
-                      <th>Valor</th>
-                      <th>Parcela</th>
-                      <th>Líquido</th>
-                      <th>Vendedor</th>
-                      <th>Pago</th>
-                      <th style={{ textAlign: 'right' }}>Ações</th>
+                      <SortableTh label="Contrato" field="codigo_operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="85px" />
+                      <SortableTh label="Data" field="created_at" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="120px" />
+                      <th style={{ width: '190px', whiteSpace: 'nowrap' }}>Cliente</th>
+                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="125px" />
+                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="85px" />
+                      <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="90px" />
+                      <SortableTh label="Parcela" field="parcela" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="85px" />
+                      <SortableTh label="Líquido" field="abat" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="90px" />
+                      <SortableTh label="Vendedor" field="corretor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="135px" />
+                      <SortableTh label="Pago" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="65px" />
+                      <th style={{ textAlign: 'right', whiteSpace: 'nowrap', width: '125px' }}>Ações</th>
                     </tr>
                   </thead>
                   <tbody>
                     {vendas.map((v) => (
                       <tr key={v.id}>
-                        <td style={{ fontFamily: 'monospace', fontWeight: 600, color: 'var(--color-primary)', fontSize: '0.85rem' }}>{getContratoDisplay(v)}</td>
-                        <td style={{ fontSize: '0.875rem' }}>{new Date(v.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-                        <td>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                            <span style={{ fontWeight: 600, textTransform: 'uppercase', fontSize: '0.8rem' }}>
-                              {v.clientes?.nome || '-'}
-                            </span>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--color-text-muted)', fontSize: '0.8rem' }}>
-                              {v.cpf}
-                              <button
-                                onClick={() => handleCopy(v.cpf, v.id)}
-                                style={{
-                                  background: 'transparent',
-                                  border: 'none',
-                                  padding: '0.2rem',
-                                  cursor: 'pointer',
-                                  color: copiedId === v.id ? 'var(--color-success)' : 'var(--color-text-muted)',
-                                  display: 'flex'
-                                }}
-                                title="Copiar CPF"
-                              >
-                                {copiedId === v.id ? <Check size={14} /> : <Copy size={14} />}
-                              </button>
-                            </div>
+                        <td style={{ fontFamily: 'monospace', fontWeight: 600, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{getContratoDisplay(v)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{new Date(v.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                        <td
+                          style={{
+                            fontWeight: 600,
+                            textTransform: 'uppercase',
+                            maxWidth: '190px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}
+                          title={v.clientes?.nome || '-'}
+                        >
+                          {v.clientes?.nome || '-'}
+                        </td>
+                        <td style={{ fontFamily: 'monospace', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                            {v.cpf}
+                            <button
+                              onClick={() => handleCopy(v.cpf, v.id)}
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                padding: '0.1rem',
+                                cursor: 'pointer',
+                                color: copiedId === v.id ? 'var(--color-success)' : 'var(--color-text-muted)',
+                                display: 'flex'
+                              }}
+                              title="Copiar CPF"
+                            >
+                              {copiedId === v.id ? <Check size={12} /> : <Copy size={12} />}
+                            </button>
                           </div>
                         </td>
-                        <td><span className="badge badge-info">{v.operacao}</span></td>
-                        <td style={{ fontWeight: 600 }}>R$ {v.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                        <td>R$ {v.parcela?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                        <td>{formatLiquido(v.abat)}</td>
-                        <td style={{ fontSize: '0.875rem' }}>{getVendedorFormatted(v.corretor)}</td>
-                        <td>
+                        <td style={{ whiteSpace: 'nowrap' }}><span className="badge badge-info">{v.operacao}</span></td>
+                        <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>R$ {v.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>R$ {v.parcela?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatLiquido(v.abat)}</td>
+                        <td
+                          style={{
+                            maxWidth: '135px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis'
+                          }}
+                          title={getVendedorFormatted(v.corretor)}
+                        >
+                          {getVendedorFormatted(v.corretor)}
+                        </td>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                           {v.status?.toLowerCase() === 'pago' || v.status?.toLowerCase() === 'paga' ? (
                             <span className="badge badge-success">Sim</span>
                           ) : (
                             <span className="badge badge-warning">Não</span>
                           )}
                         </td>
-                        <td style={{ textAlign: 'right' }}>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
                             <button
                               onClick={() => handleOpenSumModal(v)}
@@ -560,17 +606,16 @@ function VendasListContent() {
                 </table>
               </div>
 
-              {totalPages > 1 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--color-border)' }}>
-                  <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                    Total: {total} vendas — Página {page + 1} de {totalPages}
-                  </span>
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page === 0} onClick={() => setPage(p => p - 1)}><ChevronLeft size={18} /></button>
-                    <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}><ChevronRight size={18} /></button>
-                  </div>
-                </div>
-              )}
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                totalItems={total}
+                itemLabel="vendas"
+                onPageChange={setPage}
+                showWhenSinglePage={total > 0}
+                padding="1.5rem 0 0 0"
+                marginTop="1.5rem"
+              />
             </>
           )}
         </div>

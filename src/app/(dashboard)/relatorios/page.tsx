@@ -2,14 +2,17 @@
 
 import { useState } from 'react';
 import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
-import { Download, FileSearch, Calendar, Filter, ChevronLeft, ChevronRight, FileText, Clock, User, Search, Copy, Check } from 'lucide-react';
+import { Download, FileSearch, Calendar, Filter, FileText, Clock, User, Search, Copy, Check } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 import { useEffect } from 'react';
 import { sendRelatorioEmail } from '@/app/actions/relatorios';
 import { wrapEmailTemplate } from '@/lib/emailTemplate';
 import { getCampaignPeriod } from '@/lib/campanha';
 import { validateCPF, formatCPF, formatAgencia } from '@/lib/cpf';
+import { formatGrupoLabel } from '@/lib/formatters';
 
 export default function RelatoriosPage() {
   const [loading, setLoading] = useState(false);
@@ -110,6 +113,18 @@ export default function RelatoriosPage() {
   const [allowedGroups, setAllowedGroups] = useState<number[]>([]);
   const [userEmail, setUserEmail] = useState('');
 
+  type RelatorioSortField = 'codigo_operacao' | 'cpf' | 'operacao' | 'valor' | 'corretor' | 'grupo' | 'tipo_venda' | 'conta_ativacao' | 'data_exportacao' | 'created_at';
+  const [sortField, setSortField] = useState<RelatorioSortField | null>('created_at');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
+  const handleSort = (field: RelatorioSortField) => {
+    const nextDir = sortField === field ? (sortDirection === 'asc' ? 'desc' : 'asc') : (field === 'created_at' || field === 'data_exportacao' ? 'desc' : 'asc');
+    setSortField(field);
+    setSortDirection(nextDir);
+    setPage(0);
+    buscarDados(0, field, nextDir);
+  };
+
   // Carregar dados e perfil do usuário ao entrar na tela
   useEffect(() => {
     const init = async () => {
@@ -194,7 +209,7 @@ export default function RelatoriosPage() {
     }
   };
 
-  const buscarDados = async (p = page) => {
+  const buscarDados = async (p = page, sField = sortField, sDir = sortDirection) => {
     if (filters.cpf && !validateCPF(filters.cpf)) {
       setModalError('Por favor, informe um CPF válido para realizar a busca.');
       return;
@@ -214,7 +229,7 @@ export default function RelatoriosPage() {
       .from('vendas')
       .select(selectFields, { count: 'exact' })
       .lte('created_at', twentyMinutesAgo)
-      .order('created_at', { ascending: false })
+      .order(sField || 'created_at', { ascending: sField ? sDir === 'asc' : false })
       .range(from, to);
 
     if (nivel === 'financeiro') {
@@ -1346,51 +1361,72 @@ export default function RelatoriosPage() {
           </div>
         </div>
 
-        <div className="table-wrapper">
-          <table className="table">
+        <style>{`
+          .relatorio-vendas-table {
+            width: 100%;
+            border-collapse: collapse;
+          }
+          .relatorio-vendas-table th,
+          .relatorio-vendas-table td {
+            padding: 0.5rem 0.45rem !important;
+            font-size: 0.78rem !important;
+          }
+        `}</style>
+        <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+          <table className="table relatorio-vendas-table">
             <thead>
               <tr>
-                <th style={{ paddingLeft: '0.8rem', width: '50px', textAlign: 'left' }}>
+                <th style={{ width: '36px', textAlign: 'center' }}>
                   <input
                     type="checkbox"
                     checked={vendas.length > 0 && vendas.every(v => v.status === 'Pago')}
                     onChange={handleToggleSelectAll}
-                    style={{ cursor: 'pointer', transform: 'scale(1.2)' }}
+                    style={{ cursor: 'pointer', transform: 'scale(1.1)' }}
                   />
                 </th>
-                <th style={{ width: '100px' }}>Contrato</th>
-                <th>Cliente / CPF</th>
-                <th>Operação</th>
-                <th>Valor</th>
-                <th>Vendedor</th>
-                <th>Grupo</th>
-                <th>Novo?</th>
-                <th>Atualização?</th>
-                <th>Banco</th>
-                <th>Última Exportação</th>
-                <th>Data Cadastro</th>
+                <SortableTh label="Contrato" field="codigo_operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="85px" />
+                <th style={{ width: '195px', whiteSpace: 'nowrap' }}>Cliente</th>
+                <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="125px" />
+                <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="85px" />
+                <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="95px" />
+                <SortableTh label="Vendedor" field="corretor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="150px" />
+                <SortableTh label="Grupo" field="grupo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="110px" />
+                <SortableTh label="Última Exportação" field="data_exportacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="150px" />
+                <SortableTh label="Data Cadastro" field="created_at" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="135px" />
               </tr>
             </thead>
             <tbody>
               {vendas.length === 0 ? (
                 <tr>
-                  <td colSpan={12} style={{ textAlign: 'center', padding: '3rem', color: 'var(--color-text-muted)' }}>Nenhum dado para exibir com esses filtros.</td>
+                  <td colSpan={10} style={{ textAlign: 'center', padding: '3rem', color: 'var(--color-text-muted)' }}>Nenhum dado para exibir com esses filtros.</td>
                 </tr>
               ) : (
                 vendas.map((v) => (
                   <tr key={v.id}>
-                    <td style={{ paddingLeft: '0.8rem' }}>
+                    <td style={{ textAlign: 'center' }}>
                       <input
                         type="checkbox"
                         checked={v.status === 'Pago'}
                         onChange={() => handleTogglePaga(v.id, v.status)}
-                        style={{ cursor: 'pointer', transform: 'scale(1.2)' }}
+                        style={{ cursor: 'pointer', transform: 'scale(1.1)' }}
                       />
                     </td>
-                    <td style={{ fontWeight: 600, color: 'var(--color-primary)', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>{getContratoDisplay(v)}</td>
-                    <td>
-                      <div style={{ fontWeight: 600, fontSize: '0.8rem' }}>{v.clientes?.nome || '-'}</div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.15rem' }}>
+                    <td style={{ fontWeight: 600, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{getContratoDisplay(v)}</td>
+                    <td
+                      style={{
+                        fontWeight: 600,
+                        textTransform: 'uppercase',
+                        maxWidth: '195px',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}
+                      title={v.clientes?.nome || '-'}
+                    >
+                      {v.clientes?.nome || '-'}
+                    </td>
+                    <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap', color: 'var(--color-text-muted)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                         {v.cpf}
                         <button
                           onClick={() => handleCopyCPF(v.cpf, v.id)}
@@ -1409,20 +1445,27 @@ export default function RelatoriosPage() {
                         </button>
                       </div>
                     </td>
-                    <td style={{ fontSize: '0.85rem' }}>{v.operacao}</td>
-                    <td style={{ fontWeight: 600 }}>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.valor || 0)}</td>
-                    <td style={{ fontSize: '0.8rem' }}>{getVendedorFormatted(v.corretor)}</td>
-                    <td style={{ fontSize: '0.85rem', fontWeight: 600 }}>{getSaleGrupo(v)}</td>
-                    <td>{v.novo_cliente || '-'}</td>
-                    <td>{v.atualizacao_cadastral || '-'}</td>
-                    <td>{v.banco}</td>
-                    <td style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                        <Clock size={14} />
+                    <td style={{ whiteSpace: 'nowrap' }}>{v.operacao}</td>
+                    <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.valor || 0)}</td>
+                    <td
+                      style={{
+                        maxWidth: '150px',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}
+                      title={getVendedorFormatted(v.corretor)}
+                    >
+                      {getVendedorFormatted(v.corretor)}
+                    </td>
+                    <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{formatGrupoLabel(getSaleGrupo(v))}</td>
+                    <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <Clock size={13} style={{ flexShrink: 0 }} />
                         {v.data_exportacao_atual ? new Date(v.data_exportacao_atual).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : 'Nunca Exportado'}
                       </div>
                     </td>
-                    <td style={{ fontSize: '0.8rem' }}>{new Date(v.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{new Date(v.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                   </tr>
                 ))
               )}
@@ -1431,17 +1474,15 @@ export default function RelatoriosPage() {
         </div>
 
         {total > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1.5rem', borderTop: '1px solid var(--color-border)' }}>
-            <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-              Total: {total} registros{total > PAGE_SIZE ? ` — Página ${page + 1} de ${Math.ceil(total / PAGE_SIZE)}` : ''}
-            </span>
-            {total > PAGE_SIZE && (
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page === 0} onClick={() => { setPage(p => p - 1); buscarDados(page - 1); }}><ChevronLeft size={18} /></button>
-                <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page >= Math.ceil(total / PAGE_SIZE) - 1} onClick={() => { setPage(p => p + 1); buscarDados(page + 1); }}><ChevronRight size={18} /></button>
-              </div>
-            )}
-          </div>
+          <Pagination
+            page={page}
+            totalPages={Math.ceil(total / PAGE_SIZE)}
+            totalItems={total}
+            itemLabel="registros"
+            onPageChange={(newPage) => { setPage(newPage); buscarDados(newPage); }}
+            showWhenSinglePage={true}
+            padding="1.5rem"
+          />
         )}
       </div>
 

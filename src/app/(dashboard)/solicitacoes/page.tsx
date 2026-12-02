@@ -2,8 +2,10 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { CheckCircle, XCircle, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CheckCircle, XCircle, ExternalLink } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 import { adminResolveSolicitacao } from '@/app/actions/solicitacoes';
 import Link from 'next/link';
 
@@ -16,6 +18,20 @@ export default function SolicitacoesPage() {
   const [userId, setUserId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
+
+  type SolicitacaoSortField = 'created_at' | 'solicitante_id' | 'tipo' | 'venda_id' | 'motivo' | 'status';
+  const [sortField, setSortField] = useState<SolicitacaoSortField | null>('created_at');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
+  const handleSort = (field: SolicitacaoSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'created_at' ? 'desc' : 'asc');
+    }
+    setPage(0);
+  };
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<any>(null);
@@ -42,7 +58,7 @@ export default function SolicitacoesPage() {
     let query = supabase
       .from('solicitacoes_alteracao')
       .select('*, vendas(cpf, valor, operacao, id), usuarios!solicitante_id(nome)', { count: 'exact' })
-      .order('created_at', { ascending: false })
+      .order(sortField || 'created_at', { ascending: sortField ? sortDirection === 'asc' : false })
       .range(from, to);
 
     if (isOperacional && userId) query = query.eq('solicitante_id', userId);
@@ -51,11 +67,11 @@ export default function SolicitacoesPage() {
     if (data) setSolicitacoes(data);
     if (count !== null) setTotal(count);
     setLoading(false);
-  }, [page, nivel, userId]);
+  }, [page, nivel, userId, sortField, sortDirection]);
 
   useEffect(() => {
     if (nivel !== undefined && nivel !== '') fetchSolicitacoes();
-  }, [page, nivel, userId]);
+  }, [page, nivel, userId, sortField, sortDirection, fetchSolicitacoes]);
 
   const confirmDecision = (request: any, decision: 'aprovada' | 'rejeitada') => {
     setSelectedRequest(request); setActionType(decision); setModalOpen(true);
@@ -106,12 +122,12 @@ export default function SolicitacoesPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Data/Hora</th>
-                    <th>Solicitante</th>
-                    <th>Tipo</th>
-                    <th>Venda</th>
-                    <th>Motivo</th>
-                    <th>Status</th>
+                    <SortableTh label="Data/Hora" field="created_at" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
+                    <SortableTh label="Solicitante" field="solicitante_id" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
+                    <SortableTh label="Tipo" field="tipo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
+                    <SortableTh label="Venda" field="venda_id" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
+                    <SortableTh label="Motivo" field="motivo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
+                    <SortableTh label="Status" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} />
                     {nivel === 'admin' && <th style={{ textAlign: 'center' }}>Decisão</th>}
                   </tr>
                 </thead>
@@ -171,17 +187,16 @@ export default function SolicitacoesPage() {
               </table>
             </div>
 
-            {totalPages > 1 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--color-border)' }}>
-                <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                  {total} solicitação(ões) — Página {page + 1} de {totalPages}
-                </span>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <button className="btn btn-secondary" style={{ padding: '0.375rem 0.75rem' }} disabled={page === 0} onClick={() => setPage(p => p - 1)}><ChevronLeft size={16} /></button>
-                  <button className="btn btn-secondary" style={{ padding: '0.375rem 0.75rem' }} disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}><ChevronRight size={16} /></button>
-                </div>
-              </div>
-            )}
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={total}
+              itemLabel="solicitação(ões)"
+              onPageChange={setPage}
+              showWhenSinglePage={total > 0}
+              padding="1rem 0 0 0"
+              marginTop="1rem"
+            />
           </>
         )}
       </div>

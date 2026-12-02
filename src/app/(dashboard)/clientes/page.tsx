@@ -2,9 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { Edit2, Trash2, Search, Plus, ChevronLeft, ChevronRight, Filter, User, Copy, Check } from 'lucide-react';
+import { Edit2, Trash2, Search, Plus, Filter, User, Copy, Check } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 
 const PAGE_SIZE = 50;
 
@@ -16,6 +18,20 @@ export default function ClientesList() {
   const [total, setTotal] = useState(0);
   const [nivel, setNivel] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  type ClienteSortField = 'nome' | 'cpf' | 'email' | 'telefone';
+  const [sortField, setSortField] = useState<ClienteSortField | null>('nome');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleSort = (field: ClienteSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+    setPage(0);
+  };
 
   const [notification, setNotification] = useState<{
     isOpen: boolean;
@@ -84,7 +100,7 @@ export default function ClientesList() {
     let query = supabase
       .from('clientes')
       .select('*', { count: 'exact' })
-      .order('nome', { ascending: true })
+      .order(sortField || 'nome', { ascending: sortField ? sortDirection === 'asc' : true })
       .range(from, to);
 
     if (search) {
@@ -95,11 +111,11 @@ export default function ClientesList() {
     if (data) setClientes(data);
     if (count !== null) setTotal(count);
     setLoading(false);
-  }, [page, search]);
+  }, [page, search, sortField, sortDirection]);
 
   useEffect(() => {
     fetchClientes();
-  }, [page, search]);
+  }, [page, search, sortField, sortDirection, fetchClientes]);
 
   const handleDelete = async (id: string) => {
     showConfirm(
@@ -168,53 +184,64 @@ export default function ClientesList() {
             <div style={{ textAlign: 'center', padding: '4rem', color: 'var(--color-text-muted)' }}>Nenhum cliente encontrado.</div>
           ) : (
             <>
-              <div className="table-wrapper">
-                <table className="table">
+              <style>{`
+                .clientes-report-table {
+                  width: 100%;
+                  border-collapse: collapse;
+                }
+                .clientes-report-table th,
+                .clientes-report-table td {
+                  padding: 0.5rem 0.5rem !important;
+                  font-size: 0.78rem !important;
+                }
+              `}</style>
+              <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                <table className="table clientes-report-table">
                   <thead>
                     <tr>
-                      <th>Nome</th>
-                      <th>CPF</th>
-                      <th>Email</th>
-                      <th>Telefone</th>
-                      <th style={{ textAlign: 'right' }}>Ações</th>
+                      <SortableTh label="Nome" field="nome" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="260px" />
+                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="140px" />
+                      <SortableTh label="Email" field="email" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="240px" />
+                      <SortableTh label="Telefone" field="telefone" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="140px" />
+                      <th style={{ textAlign: 'right', whiteSpace: 'nowrap', width: '90px' }}>Ações</th>
                     </tr>
                   </thead>
                   <tbody>
                     {clientes.map((c) => (
                       <tr key={c.id}>
-                        <td style={{ fontWeight: 500 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                            <div style={{ width: '32px', height: '32px', borderRadius: '50%', backgroundColor: 'var(--color-bg-body)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)' }}>
-                              <User size={16} />
+                        <td style={{ fontWeight: 500, maxWidth: '260px', whiteSpace: 'nowrap' }} title={c.nome}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden' }}>
+                            <div style={{ width: '24px', height: '24px', flexShrink: 0, borderRadius: '50%', backgroundColor: 'var(--color-bg-body)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)' }}>
+                              <User size={13} />
                             </div>
-                            {c.nome}
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.nome}</span>
                           </div>
                         </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                             {c.cpf}
                             <button
                               onClick={() => {
                                 navigator.clipboard.writeText(c.cpf);
                                 showAlert('Copiado', 'CPF copiado para a área de transferência!', 'success');
                               }}
-                              style={{ background: 'transparent', border: 'none', padding: '0.25rem', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}
+                              style={{ background: 'transparent', border: 'none', padding: '0.15rem', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}
                               title="Copiar CPF"
                             >
                               <Copy size={12} />
                             </button>
                           </div>
                         </td>
-                        <td>{c.email || '-'}</td>
-                        <td>{c.telefone || '-'}</td>
-                        <td style={{ textAlign: 'right' }}>
-                          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-                            <Link href={`/clientes/${c.id}/editar`} className="btn btn-secondary" style={{ padding: '0.4rem' }} title="Editar">
-                              <Edit2 size={16} />
+                        <td style={{ maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={c.email || '-'}>{c.email || '-'}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{c.telefone || '-'}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end' }}>
+                            <Link href={`/clientes/${c.id}/editar`} className="btn btn-secondary" style={{ padding: '0.3rem' }} title="Editar">
+                              <Edit2 size={15} />
                             </Link>
                             {nivel === 'admin' && (
-                              <button className="btn btn-danger" style={{ padding: '0.4rem', background: 'transparent', color: 'var(--color-danger)', border: 'none' }} onClick={() => handleDelete(c.id)} title="Excluir">
-                                <Trash2 size={16} />
+                              <button className="btn btn-danger" style={{ padding: '0.3rem', background: 'transparent', color: 'var(--color-danger)', border: 'none' }} onClick={() => handleDelete(c.id)} title="Excluir">
+                                <Trash2 size={15} />
                               </button>
                             )}
                           </div>
@@ -225,17 +252,16 @@ export default function ClientesList() {
                 </table>
               </div>
 
-              {totalPages > 1 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--color-border)' }}>
-                  <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                    Total: {total} clientes — Página {page + 1} de {totalPages}
-                  </span>
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page === 0} onClick={() => setPage(p => p - 1)}><ChevronLeft size={18} /></button>
-                    <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}><ChevronRight size={18} /></button>
-                  </div>
-                </div>
-              )}
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                totalItems={total}
+                itemLabel="clientes"
+                onPageChange={setPage}
+                showWhenSinglePage={total > 0}
+                padding="1.5rem 0 0 0"
+                marginTop="1.5rem"
+              />
             </>
           )}
         </div>

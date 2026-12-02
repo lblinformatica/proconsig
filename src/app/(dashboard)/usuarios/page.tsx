@@ -2,9 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { ShieldCheck, XCircle, Search, UserCheck, Shield, Edit2, Trash2, UserMinus, BarChart, TrendingUp, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ShieldCheck, XCircle, Search, UserCheck, Shield, Edit2, Trash2, UserMinus, BarChart, TrendingUp } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { EditUserModal } from '@/components/EditUserModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 import { adminChangeUserStatus, adminDeleteUser } from '@/app/actions/admin';
 
 const PAGE_SIZE = 50;
@@ -15,6 +17,20 @@ export default function UsuariosPage() {
   const [busca, setBusca] = useState('');
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
+
+  type UsuarioSortField = 'nome' | 'conta' | 'email' | 'nivel' | 'ultima_atividade' | 'ultimo_login' | 'status' | 'created_at';
+  const [sortField, setSortField] = useState<UsuarioSortField | null>('created_at');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
+  const handleSort = (field: UsuarioSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'ultimo_login' || field === 'ultima_atividade' ? 'desc' : 'asc');
+    }
+    setPage(0);
+  };
 
   // Notification Modal State
   const [notification, setNotification] = useState<{
@@ -63,7 +79,7 @@ export default function UsuariosPage() {
     let query = supabase
       .from('usuarios')
       .select('*', { count: 'exact' })
-      .order('created_at', { ascending: false })
+      .order(sortField || 'created_at', { ascending: sortField ? sortDirection === 'asc' : false })
       .range(from, to);
 
     if (busca) {
@@ -74,7 +90,7 @@ export default function UsuariosPage() {
     if (data) setUsuarios(data);
     if (count !== null) setTotal(count);
     setLoading(false);
-  }, [page, busca]);
+  }, [page, busca, sortField, sortDirection]);
 
   useEffect(() => {
     fetchUsuarios();
@@ -160,28 +176,43 @@ export default function UsuariosPage() {
           <div style={{ textAlign: 'center', padding: '4rem', color: 'var(--color-text-muted)' }}>Nenhum usuário encontrado.</div>
         ) : (
           <>
-            <div className="table-wrapper" style={{ overflow: 'visible' }}>
-              <table className="table">
+            <style>{`
+              .usuarios-report-table {
+                width: 100%;
+                border-collapse: collapse;
+              }
+              .usuarios-report-table th,
+              .usuarios-report-table td {
+                padding: 0.5rem 0.5rem !important;
+                font-size: 0.78rem !important;
+              }
+            `}</style>
+            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+              <table className="table usuarios-report-table">
                 <thead>
                   <tr>
-                    <th>Nome</th>
-                    <th>Conta</th>
-                    <th>E-mail</th>
-                    <th>Perfil</th>
-                    <th>Logado</th>
-                    <th>Último Login</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Ações</th>
+                    <SortableTh label="Nome" field="nome" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="220px" />
+                    <SortableTh label="Conta" field="conta" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="110px" />
+                    <SortableTh label="E-mail" field="email" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="210px" />
+                    <SortableTh label="Perfil" field="nivel" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="110px" />
+                    <SortableTh label="Logado" field="ultima_atividade" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="80px" />
+                    <SortableTh label="Último Login" field="ultimo_login" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="135px" />
+                    <SortableTh label="Status" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="90px" />
+                    <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>Ações</th>
                   </tr>
                 </thead>
                 <tbody>
                   {usuarios.map((usr) => (
                     <tr key={usr.id}>
-                      <td><div style={{ fontWeight: 500 }}>{usr.nome}</div></td>
-                      <td>{usr.conta}</td>
-                      <td>{usr.email}</td>
-                      <td style={{ textTransform: 'capitalize' }}>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                      <td style={{ fontWeight: 500, maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={usr.nome}>
+                        {usr.nome}
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{usr.conta}</td>
+                      <td style={{ maxWidth: '210px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={usr.email}>
+                        {usr.email}
+                      </td>
+                      <td style={{ textTransform: 'capitalize', whiteSpace: 'nowrap' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
                           {usr.nivel === 'admin' && <Shield size={14} color="var(--color-primary)" />}
                           {usr.nivel === 'operacional' && <UserCheck size={14} color="var(--color-text-muted)" />}
                           {usr.nivel === 'financeiro' && <BarChart size={14} color="var(--color-warning)" />}
@@ -189,7 +220,7 @@ export default function UsuariosPage() {
                           {usr.nivel}
                         </span>
                       </td>
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                           <span style={{
                             width: '8px',
@@ -198,15 +229,15 @@ export default function UsuariosPage() {
                             backgroundColor: isOnline(usr.ultima_atividade) ? 'var(--color-success)' : 'var(--color-text-muted)',
                             display: 'inline-block'
                           }} />
-                          <span style={{ fontSize: '0.85rem', color: isOnline(usr.ultima_atividade) ? 'var(--color-success)' : 'var(--color-text-muted)' }}>
+                          <span style={{ color: isOnline(usr.ultima_atividade) ? 'var(--color-success)' : 'var(--color-text-muted)' }}>
                             {isOnline(usr.ultima_atividade) ? 'Sim' : 'Não'}
                           </span>
                         </div>
                       </td>
-                      <td style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                      <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                         {formatLastLogin(usr.ultimo_login)}
                       </td>
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         <span className={`badge ${usr.status === 'ativo' ? 'badge-success' : usr.status === 'inativo' ? 'badge-neutral' : usr.status === 'rejeitado' ? 'badge-danger' : 'badge-warning'}`}>
                           {usr.status}
                         </span>
@@ -290,17 +321,16 @@ export default function UsuariosPage() {
             </div>
 
             {total > 0 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--color-border)' }}>
-                <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                  Total: {total} usuários{totalPages > 1 ? ` — Página ${page + 1} de ${totalPages}` : ''}
-                </span>
-                {totalPages > 1 && (
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page === 0} onClick={() => setPage(p => p - 1)}><ChevronLeft size={18} /></button>
-                    <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}><ChevronRight size={18} /></button>
-                  </div>
-                )}
-              </div>
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                totalItems={total}
+                itemLabel="usuários"
+                onPageChange={setPage}
+                showWhenSinglePage={true}
+                padding="1.5rem 0 0 0"
+                marginTop="1.5rem"
+              />
             )}
           </>
         )}

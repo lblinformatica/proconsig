@@ -34,6 +34,8 @@ import {
 import * as XLSX from 'xlsx';
 import { validateCPF, formatCPF } from '@/lib/cpf';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 import { getCampaignPeriod, calcularDiasUteisPeriodo } from '@/lib/campanha';
 import { fetchMetasFromOperacoes, MetaElegivel } from '@/lib/metasFromOperacoes';
 
@@ -116,46 +118,110 @@ export default function MetasPage() {
   const [savingCampanha, setSavingCampanha] = useState(false);
   const [campanhaAlterada, setCampanhaAlterada] = useState(false);
   const [painelExpanded, setPainelExpanded] = useState(true);
-  const [painelLoading, setPainelLoading] = useState(false);
-  const [painelRows, setPainelRows] = useState<PainelVendedorRow[]>([]);
+  const [painelLoading, setPainelLoading] = useState(true);
+  const [allVendasPainel, setAllVendasPainel] = useState<any[]>([]);
 
+  type PainelSortField = 'vendedor' | 'objetivo' | 'vendas' | 'restam' | 'atingido' | 'objetivoDiario';
+  const [painelSortField, setPainelSortField] = useState<PainelSortField | null>('vendedor');
+  const [painelSortDir, setPainelSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const handlePainelSort = (field: PainelSortField) => {
+    if (painelSortField === field) {
+      setPainelSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setPainelSortField(field);
+      setPainelSortDir(field === 'vendedor' ? 'asc' : 'desc');
+    }
+  };
+
+  type MetasSortField = 'operacao' | 'vencimento' | 'cpf' | 'cliente_cadastrado' | 'vendedor' | 'cpf_valido' | 'restam' | 'parcela_valor' | 'saldo' | 'data_importacao';
+  const [metasSortField, setMetasSortField] = useState<MetasSortField | null>(null);
+  const [metasSortDir, setMetasSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const handleMetasSort = (field: MetasSortField) => {
+    if (metasSortField === field) {
+      setMetasSortDir(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setMetasSortField(field);
+      setMetasSortDir(field === 'data_importacao' ? 'desc' : 'asc');
+    }
+    setPage(0);
+  };
+
+  // Carregamento inicial unificado (evita múltiplos re-renders e piscadas na tela)
   useEffect(() => {
-    const checkAdmin = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user?.id) {
-        const { data: profile } = await supabase
-          .from('usuarios')
-          .select('nivel')
-          .eq('supabase_user_id', session.user.id)
-          .single();
-        if (profile?.nivel?.toLowerCase() === 'admin') {
-          setIsAdmin(true);
+    let active = true;
+    const init = async () => {
+      setLoading(true);
+      setPainelLoading(true);
+      try {
+        const [{ data: { session } }, vendedoresRes, elegiveis, campRes, vendasAll] = await Promise.all([
+          supabase.auth.getSession(),
+          supabase
+            .schema(DB_SCHEMA)
+            .from('vendedores')
+            .select('id, codigo, nome')
+            .order('codigo', { ascending: true }),
+          fetchMetasFromOperacoes(),
+          supabase
+            .schema(DB_SCHEMA)
+            .from('campanha_metas')
+            .select('data_inicial, data_final, dias_uteis')
+            .eq('id', 1)
+            .maybeSingle(),
+          fetchAllRows('vendas', 'codigo_operacao, contrato, carteira, valor, status, created_at')
+        ]);
+
+        if (!active) return;
+
+        let adminFlag = false;
+        if (session?.user?.id) {
+          const { data: profile } = await supabase
+            .from('usuarios')
+            .select('nivel')
+            .eq('supabase_user_id', session.user.id)
+            .single();
+          if (profile?.nivel?.toLowerCase() === 'admin') {
+            adminFlag = true;
+          }
+        }
+        if (!active) return;
+
+        if (vendedoresRes.data) {
+          setVendedoresList(vendedoresRes.data);
+          const map: Record<string, string> = {};
+          vendedoresRes.data.forEach((v: any) => {
+            const formatted = `${v.codigo} - ${v.nome}`;
+            map[v.nome.trim().toUpperCase()] = formatted;
+            map[formatted.trim().toUpperCase()] = formatted;
+            map[v.codigo.trim().toUpperCase()] = formatted;
+          });
+          setVendedoresMap(map);
+        }
+
+        if (campRes.data) {
+          if (campRes.data.data_inicial) setCampanhaInicio(campRes.data.data_inicial);
+          if (campRes.data.data_final) setCampanhaFim(campRes.data.data_final);
+          if (campRes.data.dias_uteis) setDiasUteis(Number(campRes.data.dias_uteis));
+          setCampanhaAlterada(false);
+        }
+
+        setIsAdmin(adminFlag);
+        setAllMetasElegiveis(elegiveis);
+        setAllVendasPainel(vendasAll || []);
+      } catch (error) {
+        console.error('Erro ao carregar dados iniciais de metas:', error);
+      } finally {
+        if (active) {
+          setLoading(false);
+          setPainelLoading(false);
         }
       }
     };
-    checkAdmin();
-  }, []);
-
-  useEffect(() => {
-    const fetchVendedores = async () => {
-      const { data } = await supabase
-        .schema(DB_SCHEMA)
-        .from('vendedores')
-        .select('id, codigo, nome')
-        .order('codigo', { ascending: true });
-      if (data) {
-        setVendedoresList(data);
-        const map: Record<string, string> = {};
-        data.forEach((v: any) => {
-          const formatted = `${v.codigo} - ${v.nome}`;
-          map[v.nome.trim().toUpperCase()] = formatted;
-          map[formatted.trim().toUpperCase()] = formatted;
-          map[v.codigo.trim().toUpperCase()] = formatted;
-        });
-        setVendedoresMap(map);
-      }
+    init();
+    return () => {
+      active = false;
     };
-    fetchVendedores();
   }, []);
 
   const getVendedorDisplay = (vendedorStr: string) => {
@@ -216,6 +282,7 @@ export default function MetasPage() {
     });
   };
 
+  // Mantido apenas se necessário recarregar manualmente no futuro
   const fetchMetas = useCallback(async () => {
     setLoading(true);
     try {
@@ -227,10 +294,6 @@ export default function MetasPage() {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    fetchMetas();
-  }, [fetchMetas]);
 
   const filteredMetas = useMemo(() => {
     return allMetasElegiveis.filter(m => {
@@ -264,11 +327,44 @@ export default function MetasPage() {
     });
   }, [allMetasElegiveis, filters, search, vendedoresList]);
 
-  const total = filteredMetas.length;
+  const sortedMetas = useMemo(() => {
+    if (!metasSortField) return filteredMetas;
+    const list = [...filteredMetas];
+    const dir = metasSortDir === 'asc' ? 1 : -1;
+    list.sort((a, b) => {
+      switch (metasSortField) {
+        case 'operacao':
+          return dir * String(a.operacao || '').localeCompare(String(b.operacao || ''), 'pt-BR', { numeric: true });
+        case 'vencimento':
+          return dir * String(a.vencimento || '').localeCompare(String(b.vencimento || ''));
+        case 'cpf':
+          return dir * String(a.cpf || '').localeCompare(String(b.cpf || ''));
+        case 'cliente_cadastrado':
+          return dir * (Number(Boolean(a.cliente_cadastrado)) - Number(Boolean(b.cliente_cadastrado)));
+        case 'vendedor':
+          return dir * getVendedorDisplay(a.vendedor).localeCompare(getVendedorDisplay(b.vendedor), 'pt-BR');
+        case 'cpf_valido':
+          return dir * (Number(Boolean(a.cpf_valido)) - Number(Boolean(b.cpf_valido)));
+        case 'restam':
+          return dir * ((a.restam ?? 0) - (b.restam ?? 0));
+        case 'parcela_valor':
+          return dir * ((a.parcela_valor || 0) - (b.parcela_valor || 0));
+        case 'saldo':
+          return dir * ((a.saldo || 0) - (b.saldo || 0));
+        case 'data_importacao':
+          return dir * String(a.data_importacao || '').localeCompare(String(b.data_importacao || ''));
+        default:
+          return 0;
+      }
+    });
+    return list;
+  }, [filteredMetas, metasSortField, metasSortDir, vendedoresMap]);
+
+  const total = sortedMetas.length;
   const metas = useMemo(() => {
     const from = page * PAGE_SIZE;
-    return filteredMetas.slice(from, from + PAGE_SIZE);
-  }, [filteredMetas, page]);
+    return sortedMetas.slice(from, from + PAGE_SIZE);
+  }, [sortedMetas, page]);
 
   const fetchAllRows = async (table: string, selectCols: string) => {
     let allRows: any[] = [];
@@ -296,89 +392,70 @@ export default function MetasPage() {
     return allRows;
   };
 
-  const fetchPainelMetas = useCallback(async () => {
-    if (!isAdmin) return;
-    setPainelLoading(true);
-    try {
-      const allVendas = await fetchAllRows('vendas', 'codigo_operacao, contrato, valor, status');
-      const allMetas = allMetasElegiveis;
+  const painelRows = useMemo<PainelVendedorRow[]>(() => {
+    if (!isAdmin || allMetasElegiveis.length === 0) return [];
 
-      const vendasMap = new Map<string, any>();
-      allVendas.forEach((v: any) => {
-        if (!v.status || String(v.status).trim().toLowerCase() !== 'pago') return;
-        const codOp = v.codigo_operacao ? String(v.codigo_operacao).trim() : '';
-        const numContrato = v.contrato ? String(v.contrato).trim() : '';
-        if (codOp) vendasMap.set(codOp, v);
-        if (numContrato && !vendasMap.has(numContrato)) vendasMap.set(numContrato, v);
-      });
+    const defaultPer = getCampaignPeriod(new Date());
+    const startYmd = campanhaInicio || defaultPer.startYmd;
+    const endYmd = campanhaFim || defaultPer.endYmd;
+    const startTime = new Date(`${startYmd}T00:00:00`).getTime();
+    const endTime = new Date(`${endYmd}T23:59:59.999`).getTime();
 
-      const resolveVendedorLabel = (rawVendedor: string) => {
-        if (!rawVendedor) return 'NÃO INFORMADO';
-        const clean = rawVendedor.trim().toUpperCase();
-        if (vendedoresMap[clean]) return vendedoresMap[clean];
-        const rawCode = clean.includes('-') ? clean.split('-')[0].trim() : clean;
-        const found =
-          vendedoresList.find((v: any) => {
-            const formatted = `${v.codigo} - ${v.nome}`.trim().toUpperCase();
-            return (
-              formatted === clean ||
-              v.codigo.trim().toUpperCase() === rawCode ||
-              v.nome.trim().toUpperCase() === clean
-            );
-          }) ||
-          vendedoresList.find((v: any) => clean.includes(v.nome.trim().toUpperCase()));
-        return found ? `${found.codigo} - ${found.nome}` : rawVendedor.trim();
-      };
+    const resolveVendedorLabel = (rawVendedor: string) => {
+      if (!rawVendedor) return 'NÃO INFORMADO';
+      const clean = rawVendedor.trim().toUpperCase();
+      if (vendedoresMap[clean]) return vendedoresMap[clean];
+      const rawCode = clean.includes('-') ? clean.split('-')[0].trim() : clean;
+      const found =
+        vendedoresList.find((v: any) => {
+          const formatted = `${v.codigo} - ${v.nome}`.trim().toUpperCase();
+          return (
+            formatted === clean ||
+            v.codigo.trim().toUpperCase() === rawCode ||
+            v.nome.trim().toUpperCase() === clean
+          );
+        }) ||
+        vendedoresList.find((v: any) => clean.includes(v.nome.trim().toUpperCase()));
+      return found ? `${found.codigo} - ${found.nome}` : rawVendedor.trim();
+    };
 
-      const map = new Map<string, PainelVendedorRow>();
-      allMetas.forEach((m: any) => {
-        const vendedorLabel = resolveVendedorLabel(m.vendedor || '');
-        const valorObjetivo = parseNumericValue(m.contrato);
-        const opKey = m.operacao ? String(m.operacao).trim() : '';
-        const vendaMatch = opKey ? vendasMap.get(opKey) : undefined;
-        const valorVenda = vendaMatch ? (parseNumericValue(vendaMatch.valor) || valorObjetivo) : 0;
+    // Soma todas as vendas pagas para a carteira dentro do período da campanha
+    const carteiraAgg = new Map<string, number>();
+    allVendasPainel.forEach((v: any) => {
+      const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
+      const hasContrato = Boolean(
+        (v.contrato && String(v.contrato).trim() !== '') ||
+        (v.codigo_operacao && String(v.codigo_operacao).trim() !== '')
+      );
+      if (!isPago || !hasContrato || !v.carteira) return;
 
-        if (!map.has(vendedorLabel)) {
-          map.set(vendedorLabel, {
-            vendedor: vendedorLabel,
-            objetivo: 0,
-            vendas: 0
-          });
-        }
-        const row = map.get(vendedorLabel)!;
-        row.objetivo += valorObjetivo;
-        row.vendas += valorVenda;
-      });
+      if (v.created_at) {
+        const t = new Date(v.created_at).getTime();
+        if (t < startTime || t > endTime) return;
+      }
 
-      const rows = Array.from(map.values()).sort((a, b) => a.vendedor.localeCompare(b.vendedor, 'pt-BR'));
-      setPainelRows(rows);
-    } catch (err) {
-      console.error('Erro ao calcular resumo de metas por vendedor:', err);
-    } finally {
-      setPainelLoading(false);
-    }
-  }, [isAdmin, vendedoresList, vendedoresMap, allMetasElegiveis]);
+      const carteiraLabel = resolveVendedorLabel(String(v.carteira));
+      carteiraAgg.set(carteiraLabel, (carteiraAgg.get(carteiraLabel) || 0) + parseNumericValue(v.valor));
+    });
 
-  useEffect(() => {
-    if (isAdmin) {
-      fetchPainelMetas();
-      const loadCampanha = async () => {
-        const { data } = await supabase
-          .schema(DB_SCHEMA)
-          .from('campanha_metas')
-          .select('data_inicial, data_final, dias_uteis')
-          .eq('id', 1)
-          .maybeSingle();
-        if (data) {
-          if (data.data_inicial) setCampanhaInicio(data.data_inicial);
-          if (data.data_final) setCampanhaFim(data.data_final);
-          if (data.dias_uteis) setDiasUteis(Number(data.dias_uteis));
-          setCampanhaAlterada(false);
-        }
-      };
-      loadCampanha();
-    }
-  }, [isAdmin, fetchPainelMetas]);
+    const map = new Map<string, PainelVendedorRow>();
+    allMetasElegiveis.forEach((m: any) => {
+      const vendedorLabel = resolveVendedorLabel(m.vendedor || '');
+      const valorObjetivo = parseNumericValue(m.contrato);
+
+      if (!map.has(vendedorLabel)) {
+        map.set(vendedorLabel, {
+          vendedor: vendedorLabel,
+          objetivo: 0,
+          vendas: carteiraAgg.get(vendedorLabel) || 0
+        });
+      }
+      const row = map.get(vendedorLabel)!;
+      row.objetivo += valorObjetivo;
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.vendedor.localeCompare(b.vendedor, 'pt-BR'));
+  }, [isAdmin, vendedoresList, vendedoresMap, allMetasElegiveis, allVendasPainel, campanhaInicio, campanhaFim]);
 
   const handleSaveCampanha = async () => {
     if (!campanhaInicio || !campanhaFim) {
@@ -434,8 +511,16 @@ export default function MetasPage() {
     const restam70 = meta70 - totalVendas;
     const percRestam70 = meta70 > 0 ? (restam70 / meta70) * 100 : 0;
 
+    const sortedRows = !painelSortField
+      ? rows
+      : [...rows].sort((a, b) => {
+          const dir = painelSortDir === 'asc' ? 1 : -1;
+          if (painelSortField === 'vendedor') return dir * a.vendedor.localeCompare(b.vendedor, 'pt-BR');
+          return dir * (a[painelSortField] - b[painelSortField]);
+        });
+
     return {
-      rows,
+      rows: sortedRows,
       totalObjetivo,
       totalVendas,
       totalRestam,
@@ -448,7 +533,7 @@ export default function MetasPage() {
       restam70,
       percRestam70
     };
-  }, [painelRows, diasUteis]);
+  }, [painelRows, diasUteis, painelSortField, painelSortDir]);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const v = e.target.value;
@@ -768,16 +853,27 @@ export default function MetasPage() {
                   </div>
                 ) : (
                   <>
+                    <style>{`
+                      .painel-metas-table {
+                        width: 100%;
+                        border-collapse: collapse;
+                      }
+                      .painel-metas-table th,
+                      .painel-metas-table td {
+                        padding: 0.5rem 0.5rem !important;
+                        font-size: 0.8rem !important;
+                      }
+                    `}</style>
                     <div className="table-wrapper" style={{ overflowX: 'auto' }}>
-                      <table className="table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
+                      <table className="table painel-metas-table">
                         <thead>
                           <tr>
-                            <th style={{ textAlign: 'left' }}>Vendedor</th>
-                            <th style={{ textAlign: 'right' }}>Objetivo</th>
-                            <th style={{ textAlign: 'right' }}>Vendas</th>
-                            <th style={{ textAlign: 'right' }}>Restam</th>
-                            <th style={{ textAlign: 'center', width: '160px' }}>Atingido</th>
-                            <th style={{ textAlign: 'right' }}>Objetivo Diário</th>
+                            <SortableTh label="Vendedor" field="vendedor" sortField={painelSortField} sortDirection={painelSortDir} onSort={handlePainelSort} align="left" />
+                            <SortableTh label="Objetivo" field="objetivo" sortField={painelSortField} sortDirection={painelSortDir} onSort={handlePainelSort} align="right" />
+                            <SortableTh label="Vendas" field="vendas" sortField={painelSortField} sortDirection={painelSortDir} onSort={handlePainelSort} align="right" />
+                            <SortableTh label="Restam" field="restam" sortField={painelSortField} sortDirection={painelSortDir} onSort={handlePainelSort} align="right" />
+                            <SortableTh label="Atingido" field="atingido" sortField={painelSortField} sortDirection={painelSortDir} onSort={handlePainelSort} align="center" width="160px" />
+                            <SortableTh label="Objetivo Diário" field="objetivoDiario" sortField={painelSortField} sortDirection={painelSortDir} onSort={handlePainelSort} align="right" />
                           </tr>
                         </thead>
                         <tbody>
@@ -999,16 +1095,16 @@ export default function MetasPage() {
                 <table className="table metas-list-table">
                   <thead>
                     <tr>
-                      <th style={{ paddingLeft: '0.5rem', width: '7%' }}>Contrato</th>
-                      <th style={{ width: '9%' }}>Vencimento</th>
-                      <th style={{ width: '14%' }}>CPF</th>
-                      <th style={{ width: '6%', textAlign: 'center' }}>Cliente</th>
-                      <th style={{ width: '14%' }}>Vendedor</th>
-                      <th style={{ width: '9%' }}>Status CPF</th>
-                      <th style={{ width: '6%', textAlign: 'center' }}>Restam</th>
-                      <th style={{ width: '9%' }}>Parcela</th>
-                      <th style={{ width: '9%' }}>Saldo</th>
-                      <th style={{ width: '12%' }}>Importado em</th>
+                      <SortableTh label="Contrato" field="operacao" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="7%" />
+                      <SortableTh label="Vencimento" field="vencimento" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="9%" />
+                      <SortableTh label="CPF" field="cpf" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="14%" />
+                      <SortableTh label="Cliente" field="cliente_cadastrado" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} align="center" width="6%" />
+                      <SortableTh label="Vendedor" field="vendedor" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="14%" />
+                      <SortableTh label="Status CPF" field="cpf_valido" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="9%" />
+                      <SortableTh label="Restam" field="restam" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} align="center" width="6%" />
+                      <SortableTh label="Parcela" field="parcela_valor" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="9%" />
+                      <SortableTh label="Saldo" field="saldo" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="9%" />
+                      <SortableTh label="Importado em" field="data_importacao" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="12%" />
                       <th style={{ width: '5%', textAlign: 'center' }}>Ações</th>
                     </tr>
                   </thead>
@@ -1091,17 +1187,16 @@ export default function MetasPage() {
                 </table>
               </div>
 
-              {totalPages > 1 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--color-border)' }}>
-                  <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                    Total: {total} metas — Página {page + 1} de {totalPages}
-                  </span>
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page === 0} onClick={() => setPage(p => p - 1)}><ChevronLeft size={18} /></button>
-                    <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}><ChevronRight size={18} /></button>
-                  </div>
-                </div>
-              )}
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                totalItems={total}
+                itemLabel="metas"
+                onPageChange={setPage}
+                showWhenSinglePage={total > 0}
+                padding="1.5rem 0 0 0"
+                marginTop="1.5rem"
+              />
             </>
           )}
         </div>

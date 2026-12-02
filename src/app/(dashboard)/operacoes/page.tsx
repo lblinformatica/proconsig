@@ -33,6 +33,8 @@ import {
 import * as XLSX from 'xlsx';
 import { validateCPF, formatCPF } from '@/lib/cpf';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { SortableTh } from '@/components/SortableTh';
+import { Pagination } from '@/components/Pagination';
 
 
 const PAGE_SIZE = 50;
@@ -169,6 +171,20 @@ export default function OperacoesPage() {
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  type OperacaoSortField = 'operacao' | 'vencimento' | 'cpf' | 'cliente_cadastrado' | 'vendedor' | 'cpf_valido' | 'grupo' | 'valor' | 'data_importacao';
+  const [sortField, setSortField] = useState<OperacaoSortField | null>('data_importacao');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+
+  const handleSort = (field: OperacaoSortField) => {
+    if (sortField === field) {
+      setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'data_importacao' ? 'desc' : 'asc');
+    }
+    setPage(0);
+  };
+
 
   const fetchOperacoes = useCallback(async () => {
     setLoading(true);
@@ -178,7 +194,7 @@ export default function OperacoesPage() {
     let query = supabase
       .from('operacoes')
       .select('*', { count: 'exact' })
-      .order('data_importacao', { ascending: false })
+      .order(sortField || 'data_importacao', { ascending: sortField ? sortDirection === 'asc' : false })
       .range(from, to);
 
     if (filters.cliente_status === 'cadastrados') {
@@ -225,7 +241,7 @@ export default function OperacoesPage() {
     if (data) setOperacoes(data);
     if (count !== null) setTotal(count);
     setLoading(false);
-  }, [page, search, filters, vendedoresList]);
+  }, [page, search, filters, vendedoresList, sortField, sortDirection]);
 
   const fetchHistory = useCallback(async () => {
     const { data, error } = await supabase
@@ -798,30 +814,39 @@ export default function OperacoesPage() {
             <div style={{ textAlign: 'center', padding: '4rem', color: 'var(--color-text-muted)' }}>Nenhuma operação encontrada.</div>
           ) : (
             <>
-              <div className="table-wrapper">
-                <table className="table">
+              <style>{`
+                .operacoes-report-table {
+                  width: 100%;
+                  border-collapse: collapse;
+                }
+                .operacoes-report-table th,
+                .operacoes-report-table td {
+                  padding: 0.30rem 0.4rem !important;
+                  font-size: 0.78rem !important;
+                }
+              `}</style>
+              <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                <table className="table operacoes-report-table">
                   <thead>
                     <tr>
-                      <th style={{ width: '30px', paddingRight: '0' }}>
+                      <th style={{ width: '32px', paddingRight: '0', textAlign: 'center' }}>
                         <button
                           onClick={toggleSelectAll}
-                          style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--color-primary)', display: 'flex', alignItems: 'center' }}
+                          style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--color-primary)', display: 'inline-flex', alignItems: 'center' }}
                         >
                           {selectedIds.size === operacoes.length && operacoes.length > 0 ? <CheckSquare size={16} /> : <Square size={16} />}
                         </button>
                       </th>
-                      <th style={{ paddingLeft: '0.5rem', width: '50px' }}>Contrato</th>
-                      <th style={{ width: '50px' }}>Vencimento</th>
-                      <th style={{ width: '100px' }}>CPF</th>
-                      <th style={{ width: '100px', textAlign: 'center' }}>Cliente</th>
-                      <th style={{ width: '190px' }}>Vendedor</th>
-                      <th style={{ width: '90px' }}>Status CPF</th>
-                      <th style={{ width: '150px' }}>Grupo</th>
-                      <th style={{ width: '110px' }}>Valor</th>
-                      <th style={{ width: '150px' }}>Importado em</th>
-                      <th style={{ width: '50px', textAlign: 'center' }}>Ações</th>
-
-
+                      <SortableTh label="Contrato" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="80px" />
+                      <SortableTh label="Vencimento" field="vencimento" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="95px" />
+                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="125px" />
+                      <SortableTh label="Cliente" field="cliente_cadastrado" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="70px" />
+                      <SortableTh label="Vendedor" field="vendedor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="150px" />
+                      <SortableTh label="Status CPF" field="cpf_valido" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="90px" />
+                      <SortableTh label="Grupo" field="grupo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="100px" />
+                      <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="90px" />
+                      <SortableTh label="Importado em" field="data_importacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="130px" />
+                      <th style={{ width: '60px', textAlign: 'center', whiteSpace: 'nowrap' }}>Ações</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -869,8 +894,7 @@ export default function OperacoesPage() {
                         </td>
                         <td
                           style={{
-                            fontSize: '0.75rem',
-                            maxWidth: '170px',
+                            maxWidth: '150px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis'
@@ -880,15 +904,15 @@ export default function OperacoesPage() {
                           {getVendedorDisplay(op.vendedor)}
                         </td>
 
-                        <td>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                           <span className={`badge ${op.cpf_valido ? 'badge-success' : 'badge-danger'}`}>
                             {op.cpf_valido ? 'Válido' : 'Inválido'}
                           </span>
                         </td>
-                        <td style={{ fontSize: '0.85rem' }}>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           {formatGrupoLabel(op.grupo)}
                         </td>
-                        <td style={{ fontWeight: 600 }}>
+                        <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(op.valor)}
                         </td>
                         <td style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
@@ -915,17 +939,16 @@ export default function OperacoesPage() {
                 </table>
               </div>
 
-              {totalPages > 1 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid var(--color-border)' }}>
-                  <span style={{ fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
-                    Total: {total} operações — Página {page + 1} de {totalPages}
-                  </span>
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page === 0} onClick={() => setPage(p => p - 1)}><ChevronLeft size={18} /></button>
-                    <button className="btn btn-secondary" style={{ padding: '0.5rem' }} disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)}><ChevronRight size={18} /></button>
-                  </div>
-                </div>
-              )}
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                totalItems={total}
+                itemLabel="operações"
+                onPageChange={setPage}
+                showWhenSinglePage={total > 0}
+                padding="1.5rem 0 0 0"
+                marginTop="1.5rem"
+              />
             </>
           )}
         </div>
