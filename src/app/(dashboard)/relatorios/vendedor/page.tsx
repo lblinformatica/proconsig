@@ -35,6 +35,7 @@ interface ContratoConfronto {
   vendedor_formatado: string;
   vendedor_codigo: string;
   convenio: string;
+  empresa_credora: string;
   empresa_ativacao: string;
   conta_ativacao: string;
   valor_contrato: number;
@@ -219,21 +220,23 @@ export default function RelatorioVendedorPage() {
         fetchMetasFromOperacoes(),
         fetchAllRows(
           'vendas',
-          'id, venda_id, cpf, codigo_operacao, contrato, operacao, corretor, carteira, valor, abat, status, created_at, empresa_ativacao, conta_ativacao, grupo'
+          'id, venda_id, cpf, codigo_operacao, contrato, operacao, corretor, carteira, valor, abat, status, created_at, empresa_ativacao, empresa_credora, conta_ativacao, grupo'
         ),
         supabase.schema(DB_SCHEMA).from('campanha_metas').select('data_inicial, data_final').eq('id', 1).maybeSingle(),
-        supabase.schema(DB_SCHEMA).from('contas').select('grupo, conta_ativacao, empresa_ativacao')
+        supabase.schema(DB_SCHEMA).from('contas').select('grupo, conta_ativacao, empresa_ativacao, empresa_credora')
       ]);
 
-      const contasByGroupAndNum = new Map<string, string>();
-      const contasByNum = new Map<string, string>();
+      const contasByGroupAndNum = new Map<string, { empresa_ativacao: string; empresa_credora: string }>();
+      const contasByNum = new Map<string, { empresa_ativacao: string; empresa_credora: string }>();
       (contasRes.data || []).forEach((ct: any) => {
         const g = ct.grupo !== undefined && ct.grupo !== null ? String(ct.grupo).trim() : '';
         const cNum = ct.conta_ativacao !== undefined && ct.conta_ativacao !== null ? String(ct.conta_ativacao).trim() : '';
-        const emp = ct.empresa_ativacao ? String(ct.empresa_ativacao).trim() : '';
-        if (cNum && emp) {
-          if (g) contasByGroupAndNum.set(`${g}::${cNum}`, emp);
-          if (!contasByNum.has(cNum)) contasByNum.set(cNum, emp);
+        const empAtiv = ct.empresa_ativacao ? String(ct.empresa_ativacao).trim() : '';
+        const empCred = ct.empresa_credora ? String(ct.empresa_credora).trim() : '';
+        if (cNum && (empAtiv || empCred)) {
+          const info = { empresa_ativacao: empAtiv, empresa_credora: empCred };
+          if (g) contasByGroupAndNum.set(`${g}::${cNum}`, info);
+          if (!contasByNum.has(cNum)) contasByNum.set(cNum, info);
         }
       });
 
@@ -293,10 +296,16 @@ export default function RelatorioVendedorPage() {
             ? String(m.codigo_cobranca).trim()
             : (vendaMatch?.conta_ativacao ? String(vendaMatch.conta_ativacao).trim() : '');
         const grupoRaw = m.grupo ? String(m.grupo).trim() : (vendaMatch?.grupo !== undefined && vendaMatch?.grupo !== null ? String(vendaMatch.grupo).trim() : '');
-        const empresaAtiv =
+        const contaInfo =
           (grupoRaw && contaAtiv ? contasByGroupAndNum.get(`${grupoRaw}::${contaAtiv}`) : undefined) ||
-          (contaAtiv ? contasByNum.get(contaAtiv) : undefined) ||
+          (contaAtiv ? contasByNum.get(contaAtiv) : undefined);
+        const empresaAtiv =
+          contaInfo?.empresa_ativacao ||
           (vendaMatch?.empresa_ativacao ? String(vendaMatch.empresa_ativacao).trim() : '') ||
+          '-';
+        const empresaCred =
+          contaInfo?.empresa_credora ||
+          (vendaMatch?.empresa_credora ? String(vendaMatch.empresa_credora).trim() : '') ||
           '-';
 
         resultado.push({
@@ -307,6 +316,7 @@ export default function RelatorioVendedorPage() {
           vendedor_formatado: vendResolved.formatted,
           vendedor_codigo: vendResolved.codigo,
           convenio: m.cod_fundo ? String(m.cod_fundo).trim() : (m.convenio ? String(m.convenio).trim() : '-'),
+          empresa_credora: empresaCred,
           empresa_ativacao: empresaAtiv,
           conta_ativacao: contaAtiv || '-',
           valor_contrato: valorContrato,
@@ -617,7 +627,7 @@ export default function RelatorioVendedorPage() {
         { header: 'Operação / Contrato', key: 'operacao', width: 20 },
         { header: 'CPF', key: 'cpf', width: 18 },
         { header: 'Nome do Cliente', key: 'nome_cliente', width: 34 },
-        { header: 'Convênio / Fundo', key: 'convenio', width: 38 },
+        { header: 'Empresa Credora', key: 'empresa_credora', width: 30 },
         { header: 'Empresa Ativação', key: 'empresa_ativacao', width: 28 },
         { header: 'Conta Ativação', key: 'conta_ativacao', width: 18 },
         { header: 'Valor Contrato (R$)', key: 'valor_contrato', width: 20 },
@@ -645,7 +655,7 @@ export default function RelatorioVendedorPage() {
           operacao: c.operacao,
           cpf: c.cpf,
           nome_cliente: c.nome_cliente,
-          convenio: c.convenio,
+          empresa_credora: c.empresa_credora,
           empresa_ativacao: c.empresa_ativacao,
           conta_ativacao: c.conta_ativacao,
           valor_contrato: c.valor_contrato,
@@ -679,7 +689,7 @@ export default function RelatorioVendedorPage() {
         operacao: `${contratosOrdenados.length} contrato(s)`,
         cpf: '',
         nome_cliente: '',
-        convenio: '',
+        empresa_credora: '',
         empresa_ativacao: '',
         conta_ativacao: '',
         valor_contrato: lastDataRow >= 2 ? { formula: `SUM(I2:I${lastDataRow})` } : 0,
