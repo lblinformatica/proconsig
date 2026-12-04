@@ -168,10 +168,20 @@ export default function SolicitacoesPage() {
                         </div>
                       </td>
                       <td style={{ maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={sol.motivo}>{sol.motivo}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        <span className={`badge ${sol.status === 'aprovada' ? 'badge-success' : sol.status === 'rejeitada' ? 'badge-danger' : 'badge-warning'}`}>
-                          {sol.status}
-                        </span>
+                      <td
+                        style={{
+                          whiteSpace: 'nowrap',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color:
+                            sol.status === 'aprovada'
+                              ? 'var(--color-success)'
+                              : sol.status === 'rejeitada'
+                                ? 'var(--color-danger)'
+                                : 'var(--color-warning)'
+                        }}
+                      >
+                        {sol.status}
                       </td>
                       {nivel === 'admin' && (
                         <td style={{ textAlign: 'center', minWidth: '140px' }}>

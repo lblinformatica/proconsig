@@ -237,10 +237,22 @@ export default function UsuariosPage() {
                       <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                         {formatLastLogin(usr.ultimo_login)}
                       </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        <span className={`badge ${usr.status === 'ativo' ? 'badge-success' : usr.status === 'inativo' ? 'badge-neutral' : usr.status === 'rejeitado' ? 'badge-danger' : 'badge-warning'}`}>
-                          {usr.status}
-                        </span>
+                      <td
+                        style={{
+                          whiteSpace: 'nowrap',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          color:
+                            usr.status === 'ativo'
+                              ? 'var(--color-success)'
+                              : usr.status === 'inativo'
+                                ? 'var(--color-text-muted)'
+                                : usr.status === 'rejeitado'
+                                  ? 'var(--color-danger)'
+                                  : 'var(--color-warning)'
+                        }}
+                      >
+                        {usr.status}
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <button

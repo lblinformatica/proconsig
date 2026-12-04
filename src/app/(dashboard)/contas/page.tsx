@@ -679,13 +679,8 @@ export default function ContasPage() {
                         <td style={{ color: 'var(--color-text-muted)', fontWeight: 500, maxWidth: '230px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.empresa_credora}>
                           {item.empresa_credora}
                         </td>
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                          <span
-                            className={`badge ${item.exibir_bordero === false ? 'badge-danger' : 'badge-success'}`}
-                            style={{ fontWeight: 600 }}
-                          >
-                            {item.exibir_bordero === false ? 'Não' : 'Sim'}
-                          </span>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap', fontWeight: 700, color: item.exibir_bordero === false ? 'var(--color-danger)' : 'var(--color-success)' }}>
+                          {item.exibir_bordero === false ? 'Não' : 'Sim'}
                         </td>
                         {isAdmin && (
                           <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>

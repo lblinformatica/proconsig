@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { Edit2, Trash2, Search, Plus, Filter, Copy, Check, Eye, Lock, Calculator, Download, X } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmModal } from '@/components/ConfirmModal';
@@ -485,7 +485,7 @@ function VendasListContent() {
                 }
                 .vendas-report-table th,
                 .vendas-report-table td {
-                  padding: 0.5rem 0.5rem !important;
+                  padding: 0.5rem 0.35rem !important;
                   font-size: 0.78rem !important;
                 }
               `}</style>
@@ -493,17 +493,17 @@ function VendasListContent() {
                 <table className="table vendas-report-table">
                   <thead>
                     <tr>
-                      <SortableTh label="Contrato" field="codigo_operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="80px" />
-                      <SortableTh label="Data" field="created_at" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="115px" />
-                      <SortableTh label="Cliente" field="cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="165px" />
-                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="120px" />
-                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="80px" />
-                      <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="85px" />
-                      <SortableTh label="Parcela" field="parcela" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="80px" />
-                      <SortableTh label="Líquido" field="abat" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="85px" />
-                      <SortableTh label="Vendedor" field="corretor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="120px" />
-                      <SortableTh label="Pago" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="60px" />
-                      <th style={{ textAlign: 'right', whiteSpace: 'nowrap', width: '115px' }}>Ações</th>
+                      <SortableTh label="Contrato" field="codigo_operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="75px" />
+                      <SortableTh label="Data" field="created_at" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="110px" />
+                      <SortableTh label="Cliente" field="cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="140px" />
+                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="115px" />
+                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="70px" />
+                      <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="75px" />
+                      <SortableTh label="Parcela" field="parcela" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="70px" />
+                      <SortableTh label="Líquido" field="abat" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="75px" />
+                      <SortableTh label="Vendedor" field="corretor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="105px" />
+                      <SortableTh label="Pago" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="50px" />
+                      <th style={{ textAlign: 'left', whiteSpace: 'nowrap', width: '105px' }}>Ações</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -515,7 +515,7 @@ function VendasListContent() {
                           style={{
                             fontWeight: 600,
                             textTransform: 'uppercase',
-                            maxWidth: '165px',
+                            maxWidth: '140px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis'
@@ -543,13 +543,13 @@ function VendasListContent() {
                             </button>
                           </div>
                         </td>
-                        <td style={{ whiteSpace: 'nowrap' }}><span className="badge badge-info">{v.operacao}</span></td>
+                        <td style={{ whiteSpace: 'nowrap', fontWeight: 700, color: 'var(--color-info, #2563eb)' }}>{v.operacao}</td>
                         <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>R$ {v.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>R$ {v.parcela?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatLiquido(v.abat)}</td>
                         <td
                           style={{
-                            maxWidth: '120px',
+                            maxWidth: '105px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis'
@@ -558,40 +558,46 @@ function VendasListContent() {
                         >
                           {getVendedorFormatted(v.corretor)}
                         </td>
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                          {v.status?.toLowerCase() === 'pago' || v.status?.toLowerCase() === 'paga' ? (
-                            <span className="badge badge-success">Sim</span>
-                          ) : (
-                            <span className="badge badge-warning">Não</span>
-                          )}
+                        <td
+                          style={{
+                            textAlign: 'left',
+                            whiteSpace: 'nowrap',
+                            fontWeight: 700,
+                            color:
+                              v.status?.toLowerCase() === 'pago' || v.status?.toLowerCase() === 'paga'
+                                ? 'var(--color-success)'
+                                : 'var(--color-warning)'
+                          }}
+                        >
+                          {v.status?.toLowerCase() === 'pago' || v.status?.toLowerCase() === 'paga' ? 'Sim' : 'Não'}
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                          <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'flex-end' }}>
                             <button
                               onClick={() => handleOpenSumModal(v)}
                               className="btn btn-secondary"
-                              style={{ padding: '0.4rem' }}
+                              style={{ padding: '0.25rem' }}
                               title="Ver Somatória do CPF"
                               disabled={loadingSumModal}
                             >
                               <Calculator size={16} />
                             </button>
-                            <Link href={`/vendas/${v.id}`} className="btn btn-secondary" style={{ padding: '0.4rem' }} title="Visualizar">
+                            <Link href={`/vendas/${v.id}`} className="btn btn-secondary" style={{ padding: '0.25rem' }} title="Visualizar">
                               <Eye size={16} />
                             </Link>
                             {v.status?.toLowerCase() === 'pago' || v.status?.toLowerCase() === 'paga' ? (
-                              <span className="btn btn-secondary" style={{ padding: '0.4rem', cursor: 'not-allowed', opacity: 0.6 }} title="Venda Paga (Edição Bloqueada)">
+                              <span className="btn btn-secondary" style={{ padding: '0.25rem', cursor: 'not-allowed', opacity: 0.6 }} title="Venda Paga (Edição Bloqueada)">
                                 <Lock size={16} style={{ color: 'var(--color-text-muted)' }} />
                               </span>
                             ) : (
                               <>
-                                <Link href={`/vendas/${v.id}/editar`} className="btn btn-secondary" style={{ padding: '0.4rem' }} title="Editar">
+                                <Link href={`/vendas/${v.id}/editar`} className="btn btn-secondary" style={{ padding: '0.25rem' }} title="Editar">
                                   <Edit2 size={16} />
                                 </Link>
                                 {(nivel === 'admin' || nivel === 'operacional' || (nivel === 'vendedor' && v.created_by === userId)) && (
                                   <button
                                     className="btn btn-danger"
-                                    style={{ padding: '0.4rem', background: 'transparent', color: 'var(--color-danger)', border: 'none' }}
+                                    style={{ padding: '0.25rem', background: 'transparent', color: 'var(--color-danger)', border: 'none' }}
                                     onClick={() => showConfirm('Excluir Venda', 'Tem certeza que deseja excluir esta venda permanentemente?', () => handleDelete(v.id), 'danger')}
                                     title="Excluir"
                                   >

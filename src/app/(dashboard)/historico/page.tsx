@@ -256,13 +256,14 @@ export default function HistoricoSaldosPage() {
                           )}
                         </div>
                       </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
-                        <span className="badge" style={{
-                          backgroundColor: h.tipo_operacao === 'Nova Venda' ? 'rgba(59, 130, 246, 0.1)' : 'rgba(16, 185, 129, 0.1)',
+                      <td
+                        style={{
+                          whiteSpace: 'nowrap',
+                          fontWeight: 700,
                           color: h.tipo_operacao === 'Nova Venda' ? '#3b82f6' : '#10b981'
-                        }}>
-                          {h.tipo_operacao}
-                        </span>
+                        }}
+                      >
+                        {h.tipo_operacao}
                       </td>
                       <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={h.usuario_nome || '-'}>
                         {h.usuario_nome || '-'}

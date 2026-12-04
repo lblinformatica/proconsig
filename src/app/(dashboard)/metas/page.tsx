@@ -1155,10 +1155,8 @@ export default function MetasPage() {
                         >
                           {getVendedorDisplay(m.vendedor)}
                         </td>
-                        <td>
-                          <span className={`badge ${m.cpf_valido ? 'badge-success' : 'badge-danger'}`}>
-                            {m.cpf_valido ? 'Válido' : 'Inválido'}
-                          </span>
+                        <td style={{ fontWeight: 700, color: m.cpf_valido ? 'var(--color-success)' : 'var(--color-danger)' }}>
+                          {m.cpf_valido ? 'Válido' : 'Inválido'}
                         </td>
                         <td style={{ textAlign: 'center', fontWeight: 600 }}>{m.restam ?? 0}</td>
                         <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>

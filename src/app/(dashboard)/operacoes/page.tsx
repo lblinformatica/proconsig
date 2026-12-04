@@ -904,10 +904,8 @@ export default function OperacoesPage() {
                           {getVendedorDisplay(op.vendedor)}
                         </td>
 
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                          <span className={`badge ${op.cpf_valido ? 'badge-success' : 'badge-danger'}`}>
-                            {op.cpf_valido ? 'Válido' : 'Inválido'}
-                          </span>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap', fontWeight: 700, color: op.cpf_valido ? 'var(--color-success)' : 'var(--color-danger)' }}>
+                          {op.cpf_valido ? 'Válido' : 'Inválido'}
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
                           {formatGrupoLabel(op.grupo)}

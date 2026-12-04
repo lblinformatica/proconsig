@@ -285,17 +285,15 @@ export default function VendedoresList() {
                         <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
                            {v.meta_diaria ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.meta_diaria) : 'R$ 0,00'}
                         </td>
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                          <span className={`badge ${v.ativo ? 'badge-success' : 'badge-danger'}`} style={{
-                            padding: '0.2rem 0.5rem',
-                            borderRadius: '4px',
-                            fontSize: '0.72rem',
-                            fontWeight: 600,
-                            backgroundColor: v.ativo ? 'rgba(40, 199, 111, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                        <td
+                          style={{
+                            textAlign: 'center',
+                            whiteSpace: 'nowrap',
+                            fontWeight: 700,
                             color: v.ativo ? 'var(--color-success)' : 'var(--color-danger)'
-                          }}>
-                            {v.ativo ? 'Ativo' : 'Inativo'}
-                          </span>
+                          }}
+                        >
+                          {v.ativo ? 'Ativo' : 'Inativo'}
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'flex-end' }}>

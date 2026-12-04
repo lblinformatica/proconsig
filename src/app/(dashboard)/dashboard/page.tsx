@@ -59,22 +59,22 @@ export default function DashboardPage() {
   const sortedRecentVendas = !sortField
     ? recentVendas
     : [...recentVendas].sort((a, b) => {
-        const dir = sortDirection === 'asc' ? 1 : -1;
-        switch (sortField) {
-          case 'cliente':
-            return dir * (a.clientes?.nome || '').localeCompare(b.clientes?.nome || '', 'pt-BR');
-          case 'cpf':
-            return dir * (a.cpf || '').localeCompare(b.cpf || '', 'pt-BR');
-          case 'operacao':
-            return dir * (a.operacao || '').localeCompare(b.operacao || '', 'pt-BR');
-          case 'valor':
-            return dir * ((a.valor || 0) - (b.valor || 0));
-          case 'status':
-            return dir * (a.status || '').localeCompare(b.status || '', 'pt-BR');
-          default:
-            return 0;
-        }
-      });
+      const dir = sortDirection === 'asc' ? 1 : -1;
+      switch (sortField) {
+        case 'cliente':
+          return dir * (a.clientes?.nome || '').localeCompare(b.clientes?.nome || '', 'pt-BR');
+        case 'cpf':
+          return dir * (a.cpf || '').localeCompare(b.cpf || '', 'pt-BR');
+        case 'operacao':
+          return dir * (a.operacao || '').localeCompare(b.operacao || '', 'pt-BR');
+        case 'valor':
+          return dir * ((a.valor || 0) - (b.valor || 0));
+        case 'status':
+          return dir * (a.status || '').localeCompare(b.status || '', 'pt-BR');
+        default:
+          return 0;
+      }
+    });
 
   // Filtros conforme imagem
   const [dataInicio, setDataInicio] = useState(() => getCampaignPeriod(new Date()).startYmd);
@@ -893,7 +893,7 @@ export default function DashboardPage() {
                       <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="135px" />
                       <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="110px" />
                       <SortableTh label="Valor" field="valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="120px" />
-                      <SortableTh label="Status" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="110px" />
+                      <SortableTh label="Status" field="status" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="110px" />
                     </tr>
                   </thead>
                   <tbody>
@@ -918,10 +918,21 @@ export default function DashboardPage() {
                         <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.valor || 0)}
                         </td>
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                          <span className={`badge ${v.status?.toLowerCase() === 'aprovado' ? 'badge-success' : v.status?.toLowerCase() === 'rejeitado' ? 'badge-danger' : 'badge-warning'}`} style={{ fontSize: '0.68rem' }}>
-                            {v.status}
-                          </span>
+                        <td
+                          style={{
+                            textAlign: 'left',
+                            whiteSpace: 'nowrap',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            color:
+                              v.status?.toLowerCase() === 'aprovado' || v.status?.toLowerCase() === 'pago' || v.status?.toLowerCase() === 'paga'
+                                ? 'var(--color-success)'
+                                : v.status?.toLowerCase() === 'rejeitado'
+                                  ? 'var(--color-danger)'
+                                  : 'var(--color-warning)'
+                          }}
+                        >
+                          {v.status}
                         </td>
                       </tr>
                     ))}

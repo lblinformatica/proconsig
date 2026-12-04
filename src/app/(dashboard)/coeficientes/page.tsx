@@ -516,11 +516,11 @@ export default function CoeficientesPage() {
                             title={item.ativo ? 'Clique para inativar' : 'Clique para ativar'}
                           >
                             {item.ativo ? (
-                              <span className="badge badge-success" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontWeight: 700, color: 'var(--color-success)' }}>
                                 <Check size={12} /> Ativo
                               </span>
                             ) : (
-                              <span className="badge badge-warning" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontWeight: 700, color: 'var(--color-warning)' }}>
                                 <X size={12} /> Inativo
                               </span>
                             )}
