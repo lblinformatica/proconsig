@@ -62,6 +62,7 @@ interface ResumoVendedor {
   perc_pendente: number;
   valor_total: number;
   valor_pendente: number;
+  saldo_parcelas_pendentes: number;
   valor_vendido: number;
 }
 
@@ -454,6 +455,7 @@ export default function RelatorioVendedorPage() {
           perc_pendente: 0,
           valor_total: 0,
           valor_pendente: 0,
+          saldo_parcelas_pendentes: 0,
           valor_vendido: 0
         });
       }
@@ -464,17 +466,21 @@ export default function RelatorioVendedorPage() {
         item.vendidos += 1;
       } else {
         item.pendentes += 1;
-        item.valor_pendente += c.soma_parcelas;
+        item.saldo_parcelas_pendentes += c.soma_parcelas;
       }
     });
 
-    const list = Array.from(map.values()).map(item => ({
-      ...item,
-      valor_vendido: vendasCarteiraMap[item.vendedor]?.valor || 0,
-      perc_total_geral: totalGeralContratos > 0 ? (item.total_contratos / totalGeralContratos) * 100 : 0,
-      perc_concluido: item.total_contratos > 0 ? (item.vendidos / item.total_contratos) * 100 : 0,
-      perc_pendente: item.total_contratos > 0 ? (item.pendentes / item.total_contratos) * 100 : 0
-    }));
+    const list = Array.from(map.values()).map(item => {
+      const valorVendido = vendasCarteiraMap[item.vendedor]?.valor || 0;
+      return {
+        ...item,
+        valor_vendido: valorVendido,
+        valor_pendente: item.valor_total - valorVendido,
+        perc_total_geral: totalGeralContratos > 0 ? (item.total_contratos / totalGeralContratos) * 100 : 0,
+        perc_concluido: item.total_contratos > 0 ? (item.vendidos / item.total_contratos) * 100 : 0,
+        perc_pendente: item.total_contratos > 0 ? (item.pendentes / item.total_contratos) * 100 : 0
+      };
+    });
 
     const filteredList = vendedorNomeSearch.trim()
       ? list.filter(item => item.vendedor.toLowerCase().includes(vendedorNomeSearch.trim().toLowerCase()))
@@ -601,7 +607,7 @@ export default function RelatorioVendedorPage() {
             vendidos: r.vendidos,
             pendentes: r.pendentes,
             perc: `${r.perc_concluido.toFixed(1).replace('.', ',')}%`,
-            saldo_pendente: r.valor_pendente
+            saldo_pendente: r.saldo_parcelas_pendentes
           });
           row.getCell(2).alignment = { horizontal: 'center' };
           row.getCell(3).alignment = { horizontal: 'center' };
@@ -979,7 +985,7 @@ export default function RelatorioVendedorPage() {
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
                           <span>Faltam (Pendentes): <strong style={{ color: 'var(--color-warning)' }}>{r.pendentes}</strong></span>
-                          <span>Saldo: <strong style={{ color: 'var(--color-warning)' }}>R$ {r.valor_pendente.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+                          <span>Restam: <strong style={{ color: 'var(--color-warning)' }}>R$ {r.valor_pendente.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                           <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--color-bg-body)', borderRadius: '3px', overflow: 'hidden' }}>
