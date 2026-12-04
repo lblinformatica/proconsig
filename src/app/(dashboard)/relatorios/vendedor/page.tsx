@@ -26,6 +26,7 @@ import { SortableTh } from '@/components/SortableTh';
 import { Pagination } from '@/components/Pagination';
 import { fetchMetasFromOperacoes } from '@/lib/metasFromOperacoes';
 import { getCampaignPeriod } from '@/lib/campanha';
+import { formatGrupoLabel } from '@/lib/formatters';
 
 interface ContratoConfronto {
   operacao: string;
@@ -35,6 +36,8 @@ interface ContratoConfronto {
   vendedor_formatado: string;
   vendedor_codigo: string;
   convenio: string;
+  grupo: string;
+  conta_ativacao: string;
   valor_contrato: number;
   parcela_valor: number;
   qtd_parcelas: number;
@@ -281,6 +284,11 @@ export default function RelatorioVendedorPage() {
           vendedor_formatado: vendResolved.formatted,
           vendedor_codigo: vendResolved.codigo,
           convenio: m.cod_fundo ? String(m.cod_fundo).trim() : (m.convenio ? String(m.convenio).trim() : '-'),
+          grupo: m.grupo ? formatGrupoLabel(m.grupo) : (vendaMatch?.grupo ? formatGrupoLabel(vendaMatch.grupo) : '-'),
+          conta_ativacao:
+            m.codigo_cobranca !== null && m.codigo_cobranca !== undefined && String(m.codigo_cobranca).trim() !== ''
+              ? String(m.codigo_cobranca).trim()
+              : (vendaMatch?.conta_ativacao ? String(vendaMatch.conta_ativacao).trim() : '-'),
           valor_contrato: valorContrato,
           parcela_valor: parcelaValor,
           qtd_parcelas: qtdParcelas,
@@ -590,6 +598,8 @@ export default function RelatorioVendedorPage() {
         { header: 'CPF', key: 'cpf', width: 18 },
         { header: 'Nome do Cliente', key: 'nome_cliente', width: 34 },
         { header: 'Convênio / Fundo', key: 'convenio', width: 38 },
+        { header: 'Grupo', key: 'grupo', width: 20 },
+        { header: 'Conta Ativação', key: 'conta_ativacao', width: 18 },
         { header: 'Valor Contrato (R$)', key: 'valor_contrato', width: 20 },
         { header: 'Valor Parcela (R$)', key: 'parcela_valor', width: 18 },
         { header: 'Restam (Parcelas)', key: 'qtd_parcelas', width: 18 },
@@ -616,6 +626,8 @@ export default function RelatorioVendedorPage() {
           cpf: c.cpf,
           nome_cliente: c.nome_cliente,
           convenio: c.convenio,
+          grupo: c.grupo,
+          conta_ativacao: c.conta_ativacao,
           valor_contrato: c.valor_contrato,
           parcela_valor: c.parcela_valor,
           qtd_parcelas: c.qtd_parcelas,
@@ -628,13 +640,14 @@ export default function RelatorioVendedorPage() {
         row.getCell(1).alignment = { horizontal: 'center' };
         row.getCell(3).alignment = { horizontal: 'center' };
         row.getCell(4).alignment = { horizontal: 'center' };
-        row.getCell(7).numFmt = '#,##0.00';
-        row.getCell(8).numFmt = '#,##0.00';
-        row.getCell(9).alignment = { horizontal: 'center' };
+        row.getCell(8).alignment = { horizontal: 'center' };
+        row.getCell(9).numFmt = '#,##0.00';
         row.getCell(10).numFmt = '#,##0.00';
         row.getCell(11).alignment = { horizontal: 'center' };
-        row.getCell(12).alignment = { horizontal: 'center' };
+        row.getCell(12).numFmt = '#,##0.00';
         row.getCell(13).alignment = { horizontal: 'center' };
+        row.getCell(14).alignment = { horizontal: 'center' };
+        row.getCell(15).alignment = { horizontal: 'center' };
         applyRowBorders(row);
       });
 
@@ -647,10 +660,12 @@ export default function RelatorioVendedorPage() {
         cpf: '',
         nome_cliente: '',
         convenio: '',
-        valor_contrato: lastDataRow >= 2 ? { formula: `SUM(G2:G${lastDataRow})` } : 0,
-        parcela_valor: lastDataRow >= 2 ? { formula: `SUM(H2:H${lastDataRow})` } : 0,
-        qtd_parcelas: lastDataRow >= 2 ? { formula: `SUM(I2:I${lastDataRow})` } : 0,
-        soma_parcelas: lastDataRow >= 2 ? { formula: `SUM(J2:J${lastDataRow})` } : 0,
+        grupo: '',
+        conta_ativacao: '',
+        valor_contrato: lastDataRow >= 2 ? { formula: `SUM(I2:I${lastDataRow})` } : 0,
+        parcela_valor: lastDataRow >= 2 ? { formula: `SUM(J2:J${lastDataRow})` } : 0,
+        qtd_parcelas: lastDataRow >= 2 ? { formula: `SUM(K2:K${lastDataRow})` } : 0,
+        soma_parcelas: lastDataRow >= 2 ? { formula: `SUM(L2:L${lastDataRow})` } : 0,
         venda_id: '',
         data_venda: '',
         status_venda: ''
@@ -662,10 +677,10 @@ export default function RelatorioVendedorPage() {
           pattern: 'solid',
           fgColor: { argb: 'FFF1F5F9' }
         };
-        if (colNumber === 1 || colNumber === 3 || colNumber === 9) {
+        if (colNumber === 1 || colNumber === 3 || colNumber === 11) {
           cell.alignment = { horizontal: 'center' };
         }
-        if (colNumber === 7 || colNumber === 8 || colNumber === 10) {
+        if (colNumber === 9 || colNumber === 10 || colNumber === 12) {
           cell.numFmt = '#,##0.00';
         }
       });

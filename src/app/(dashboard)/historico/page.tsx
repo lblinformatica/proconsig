@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { History, Search, User, Loader2, Eye } from 'lucide-react';
 import Link from 'next/link';
 import { SortableTh } from '@/components/SortableTh';
@@ -193,9 +193,6 @@ export default function HistoricoSaldosPage() {
         <div style={{ padding: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <span style={{ fontWeight: 600, fontSize: '1.1rem' }}>Registros de Alteração</span>
-            <span className="badge" style={{ backgroundColor: 'var(--color-primary-light)', color: 'var(--color-primary-dark)' }}>
-              {totalCount} total
-            </span>
           </div>
         </div>
 

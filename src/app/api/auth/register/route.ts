@@ -15,6 +15,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Campos obrigatórios ausentes' }, { status: 400 });
     }
 
+    const nomeUpper = String(nome).trim().toUpperCase();
+
     // Verificar se a conta já existe
     const { data: existingConta } = await supabaseAdmin
       .from('usuarios')
@@ -50,7 +52,7 @@ export async function POST(req: Request) {
       .from('usuarios')
       .insert({
         supabase_user_id: userId,
-        nome,
+        nome: nomeUpper,
         conta: conta.toLowerCase(),
         email,
         nivel: 'operacional',
@@ -83,7 +85,7 @@ export async function POST(req: Request) {
       to: email,
       subject: 'Cadastro realizado! Aguardando aprovação',
       html: wrapEmailTemplate(`
-        <p style="margin-top: 0; font-size: 16px;">Olá <strong>${nome}</strong>,</p>
+        <p style="margin-top: 0; font-size: 16px;">Olá <strong>${nomeUpper}</strong>,</p>
         <p style="font-size: 15px;">Seu cadastro foi realizado com sucesso em nosso sistema!</p>
         <p style="font-size: 15px;">Sua conta está atualmente <strong style="color: #ea8508;">aguardando aprovação</strong> de um administrador do sistema. Você receberá um e-mail de notificação assim que seu acesso for liberado.</p>
         
@@ -93,7 +95,7 @@ export async function POST(req: Request) {
           <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
             <tr>
               <td style="padding: 6px 0; color: #64748b;">Nome Completo:</td>
-              <td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">${nome}</td>
+              <td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">${nomeUpper}</td>
             </tr>
             <tr>
               <td style="padding: 6px 0; color: #64748b;">Nome de Usuário (Conta):</td>
@@ -126,7 +128,7 @@ export async function POST(req: Request) {
             <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
               <tr>
                 <td style="padding: 6px 0; color: #64748b;">Nome Completo:</td>
-                <td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">${nome}</td>
+                <td style="padding: 6px 0; font-weight: 600; text-align: right; color: #0f172a;">${nomeUpper}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #64748b;">Nome de Usuário (Conta):</td>

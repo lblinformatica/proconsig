@@ -370,8 +370,35 @@ export default function NovaVenda() {
   }, [parcelasExibidas, selectedOpIds]);
 
   const isAllSelected = useMemo(() => {
-    return parcelasExibidas.length > 0 && selectedOpIds.length === parcelasExibidas.length;
+    const abertas = parcelasExibidas.filter(p => !p.isBaixada);
+    return abertas.length > 0 && abertas.every(p => selectedOpIds.includes(p.id));
   }, [parcelasExibidas, selectedOpIds]);
+
+  const elegibilidadeRefin = useMemo(() => {
+    if (form.operacao !== 'REFIN' || !form.codigo_operacao) {
+      return { elegivel: true, prazoValido: true, motivo: '' };
+    }
+    const coefNum = parseFloat(String(form.coef || '').replace(',', '.')) || 0;
+    const prazoCalc = Number(getPrazoByCoef(coefNum, coeficientesList)) || 0;
+    const minParcelas = getMinParcelasRefinByCoef(coefNum, coeficientesList);
+    const abertasCount = parcelasExibidas.filter(p => !p.isBaixada).length;
+
+    if (!prazoCalc) {
+      return {
+        elegivel: false,
+        prazoValido: false,
+        motivo: `Coeficiente (${coefNum.toFixed(3)}) fora das faixas configuradas na tabela de coeficientes.`
+      };
+    }
+    if (minParcelas !== null && minParcelas > 0 && abertasCount > minParcelas) {
+      return {
+        elegivel: false,
+        prazoValido: true,
+        motivo: `Operação possui ${abertasCount} parcela(s) aberta(s); máximo elegível para refin nesta faixa de coeficiente é ${minParcelas}.`
+      };
+    }
+    return { elegivel: true, prazoValido: true, motivo: '' };
+  }, [form.operacao, form.codigo_operacao, form.coef, coeficientesList, parcelasExibidas]);
 
   const checkMinParcelasRefin = (qtdSelecionadas: number) => {
     const coefNum = parseFloat(String(form.coef || '').replace(',', '.')) || 0;
@@ -386,6 +413,7 @@ export default function NovaVenda() {
   };
 
   const handleSelectAll = () => {
+    if (!isAllSelected && (!elegibilidadeRefin.elegivel || totaisRefin.total === 0)) return;
     const newSelected = isAllSelected
       ? []
       : parcelasExibidas.filter(p => !p.isBaixada).map(p => p.id);
@@ -486,6 +514,8 @@ export default function NovaVenda() {
   useEffect(() => {
     if (isConvenioDiaUtil1(form.orgao)) {
       setForm(f => (f.dia_util === '1' ? f : { ...f, dia_util: '1' }));
+    } else {
+      setForm(f => (f.dia_util === '1' ? { ...f, dia_util: '' } : f));
     }
   }, [form.orgao]);
 
@@ -822,6 +852,7 @@ export default function NovaVenda() {
   };
 
   const toggleOpSelection = (id: number) => {
+    if (!elegibilidadeRefin.prazoValido) return;
     const isAdding = !selectedOpIds.includes(id);
     const newSelected = isAdding ? [...selectedOpIds, id] : selectedOpIds.filter(i => i !== id);
     setSelectedOpIds(newSelected);
@@ -1171,12 +1202,25 @@ export default function NovaVenda() {
                     </div>
                   ) : (
                     <>
+                      {!elegibilidadeRefin.elegivel && (
+                        <div style={{ marginBottom: '0.75rem', padding: '0.6rem 0.85rem', borderRadius: '8px', backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.3)', color: 'var(--color-danger)', fontSize: '0.82rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                          <span>{elegibilidadeRefin.motivo}</span>
+                        </div>
+                      )}
                       <div className="table-wrapper" style={{ border: '1px solid var(--color-border)' }}>
                         <table className="table table-sm" style={{ borderCollapse: 'separate', borderSpacing: 0 }}>
                           <thead>
                             <tr>
                               <th style={{ width: '44px', position: 'sticky', top: 0, zIndex: 10, backgroundColor: 'var(--color-bg-surface-hover)', borderBottom: '2px solid var(--color-border)', textAlign: 'center', padding: '0.5rem' }}>
-                                <input type="checkbox" checked={isAllSelected} onChange={handleSelectAll} style={{ cursor: 'pointer', verticalAlign: 'middle' }} disabled={opSemParcelas} />
+                                <input
+                                  type="checkbox"
+                                  checked={isAllSelected}
+                                  onChange={handleSelectAll}
+                                  disabled={opSemParcelas || totaisRefin.total === 0 || !elegibilidadeRefin.elegivel}
+                                  title={!elegibilidadeRefin.elegivel ? elegibilidadeRefin.motivo : undefined}
+                                  style={{ cursor: opSemParcelas || totaisRefin.total === 0 || !elegibilidadeRefin.elegivel ? 'not-allowed' : 'pointer', verticalAlign: 'middle' }}
+                                />
                               </th>
                               <th style={{ width: '60px', position: 'sticky', top: 0, zIndex: 10, backgroundColor: 'var(--color-bg-surface-hover)', borderBottom: '2px solid var(--color-border)', textAlign: 'right' }}>Parcela</th>
                               <th style={{ position: 'sticky', top: 0, zIndex: 10, backgroundColor: 'var(--color-bg-surface-hover)', borderBottom: '2px solid var(--color-border)', textAlign: 'center' }}>Vencimento</th>
@@ -1194,18 +1238,18 @@ export default function NovaVenda() {
                               parcelasExibidas.map(p => (
                                 <tr
                                   key={p.id}
-                                  onClick={() => !p.isBaixada && toggleOpSelection(p.id)}
+                                  onClick={() => !p.isBaixada && elegibilidadeRefin.prazoValido && toggleOpSelection(p.id)}
                                   style={{
-                                    cursor: p.isBaixada ? 'not-allowed' : 'pointer',
+                                    cursor: p.isBaixada || !elegibilidadeRefin.prazoValido ? 'not-allowed' : 'pointer',
                                     backgroundColor: selectedOpIds.includes(p.id) ? 'rgba(79, 70, 229, 0.06)' : 'transparent',
-                                    opacity: p.isBaixada ? 0.6 : 1
+                                    opacity: p.isBaixada || !elegibilidadeRefin.prazoValido ? 0.6 : 1
                                   }}
                                 >
                                   <td style={{ padding: '0.4rem 0.5rem', width: '44px', textAlign: 'center' }}>
                                     <input
                                       type="checkbox"
                                       checked={selectedOpIds.includes(p.id)}
-                                      disabled={p.isBaixada}
+                                      disabled={p.isBaixada || !elegibilidadeRefin.prazoValido}
                                       readOnly
                                       style={{ verticalAlign: 'middle' }}
                                     />

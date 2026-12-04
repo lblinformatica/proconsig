@@ -13,6 +13,7 @@ export interface MetaElegivel {
   coef: number;
   parcela_valor: number;
   troco: number;
+  grupo: string;
   codigo_cobranca: string | number | null;
   cod_fundo: string;
   convenio: string;
@@ -71,7 +72,7 @@ export async function fetchMetasFromOperacoes(): Promise<MetaElegivel[]> {
   const [allOps, coefRes] = await Promise.all([
     fetchAllFromTable(
       'operacoes',
-      'id, operacao, vencimento, cpf, nome_cliente, vendedor, contrato, num_parcela, coef, parcela_valor, valor, troco, contacobranca, fundo, convenio, cpf_valido, cliente_cadastrado, data_importacao, nome_arquivo'
+      'id, operacao, vencimento, cpf, nome_cliente, vendedor, contrato, num_parcela, coef, parcela_valor, valor, troco, grupo, contacobranca, fundo, convenio, cpf_valido, cliente_cadastrado, data_importacao, nome_arquivo'
     ),
     supabase
       .schema(DB_SCHEMA)
@@ -139,6 +140,7 @@ export async function fetchMetasFromOperacoes(): Promise<MetaElegivel[]> {
       coef: roundedCoef,
       parcela_valor: parcelaValor,
       troco: parseNum(first.troco),
+      grupo: first.grupo !== undefined && first.grupo !== null ? String(first.grupo).trim() : '',
       codigo_cobranca: first.contacobranca ?? null,
       cod_fundo: first.fundo ? String(first.fundo) : '',
       convenio: first.convenio ? String(first.convenio) : '',
