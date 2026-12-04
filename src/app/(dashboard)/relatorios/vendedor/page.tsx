@@ -565,10 +565,10 @@ export default function RelatorioVendedorPage() {
       const workbook = new ExcelJS.Workbook();
 
       const thinBorder = {
-        top: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } }
+        top: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        left: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        bottom: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        right: { style: 'thin' as const, color: { argb: 'FF334155' } }
       };
 
       const applyRowBorders = (row: any) => {
@@ -608,6 +608,7 @@ export default function RelatorioVendedorPage() {
           row.getCell(4).alignment = { horizontal: 'center' };
           row.getCell(5).alignment = { horizontal: 'center' };
           row.getCell(6).numFmt = '#,##0.00';
+          row.getCell(6).alignment = { horizontal: 'center' };
           applyRowBorders(row);
         });
       }
@@ -627,16 +628,12 @@ export default function RelatorioVendedorPage() {
         { header: 'Operação / Contrato', key: 'operacao', width: 20 },
         { header: 'CPF', key: 'cpf', width: 18 },
         { header: 'Nome do Cliente', key: 'nome_cliente', width: 34 },
-        { header: 'Empresa Credora', key: 'empresa_credora', width: 30 },
-        { header: 'Empresa Ativação', key: 'empresa_ativacao', width: 28 },
-        { header: 'Conta Ativação', key: 'conta_ativacao', width: 18 },
+        { header: 'Empresa Credora', key: 'empresa_credora', width: 34 },
         { header: 'Valor Contrato (R$)', key: 'valor_contrato', width: 20 },
         { header: 'Valor Parcela (R$)', key: 'parcela_valor', width: 18 },
         { header: 'Restam (Parcelas)', key: 'qtd_parcelas', width: 18 },
         { header: 'Saldo (R$)', key: 'soma_parcelas', width: 20 },
-        { header: 'ID Venda', key: 'venda_id', width: 16 },
-        { header: 'Data Venda', key: 'data_venda', width: 16 },
-        { header: 'Status Venda', key: 'status_venda', width: 15 }
+        { header: 'Troco', key: 'troco', width: 20 }
       ];
 
       const headerDet = wsDetalhe.getRow(1);
@@ -648,36 +645,36 @@ export default function RelatorioVendedorPage() {
         (a.nome_cliente || '').localeCompare(b.nome_cliente || '', 'pt-BR')
       );
 
-      contratosOrdenados.forEach(c => {
+      contratosOrdenados.forEach((c, idx) => {
+        const excelRowNum = idx + 2;
+        const trocoVal = Number((c.valor_contrato - c.soma_parcelas).toFixed(2));
         const row = wsDetalhe.addRow({
           situacao: c.vendido ? 'VENDIDO' : 'FALTA VENDER',
           vendedor: c.vendedor_formatado,
           operacao: c.operacao,
           cpf: c.cpf,
           nome_cliente: c.nome_cliente,
-          empresa_credora: c.empresa_credora,
-          empresa_ativacao: c.empresa_ativacao,
-          conta_ativacao: c.conta_ativacao,
+          empresa_credora: c.empresa_credora === '-' ? '' : c.empresa_credora,
           valor_contrato: c.valor_contrato,
           parcela_valor: c.parcela_valor,
           qtd_parcelas: c.qtd_parcelas,
           soma_parcelas: c.soma_parcelas,
-          venda_id: c.venda_id || '-',
-          data_venda: c.data_venda ? new Date(c.data_venda).toLocaleDateString('pt-BR') : '-',
-          status_venda: c.status_venda || '-'
+          troco: { formula: `G${excelRowNum}-J${excelRowNum}`, result: trocoVal }
         });
 
         row.getCell(1).alignment = { horizontal: 'center' };
+        row.getCell(2).alignment = { horizontal: 'center' };
         row.getCell(3).alignment = { horizontal: 'center' };
         row.getCell(4).alignment = { horizontal: 'center' };
+        row.getCell(7).numFmt = '#,##0.00';
+        row.getCell(7).alignment = { horizontal: 'center' };
+        row.getCell(8).numFmt = '#,##0.00';
         row.getCell(8).alignment = { horizontal: 'center' };
-        row.getCell(9).numFmt = '#,##0.00';
+        row.getCell(9).alignment = { horizontal: 'center' };
         row.getCell(10).numFmt = '#,##0.00';
+        row.getCell(10).alignment = { horizontal: 'center' };
+        row.getCell(11).numFmt = '#,##0.00';
         row.getCell(11).alignment = { horizontal: 'center' };
-        row.getCell(12).numFmt = '#,##0.00';
-        row.getCell(13).alignment = { horizontal: 'center' };
-        row.getCell(14).alignment = { horizontal: 'center' };
-        row.getCell(15).alignment = { horizontal: 'center' };
         applyRowBorders(row);
       });
 
@@ -690,15 +687,11 @@ export default function RelatorioVendedorPage() {
         cpf: '',
         nome_cliente: '',
         empresa_credora: '',
-        empresa_ativacao: '',
-        conta_ativacao: '',
-        valor_contrato: lastDataRow >= 2 ? { formula: `SUM(I2:I${lastDataRow})` } : 0,
-        parcela_valor: lastDataRow >= 2 ? { formula: `SUM(J2:J${lastDataRow})` } : 0,
-        qtd_parcelas: lastDataRow >= 2 ? { formula: `SUM(K2:K${lastDataRow})` } : 0,
-        soma_parcelas: lastDataRow >= 2 ? { formula: `SUM(L2:L${lastDataRow})` } : 0,
-        venda_id: '',
-        data_venda: '',
-        status_venda: ''
+        valor_contrato: lastDataRow >= 2 ? { formula: `SUM(G2:G${lastDataRow})` } : 0,
+        parcela_valor: lastDataRow >= 2 ? { formula: `SUM(H2:H${lastDataRow})` } : 0,
+        qtd_parcelas: lastDataRow >= 2 ? { formula: `SUM(I2:I${lastDataRow})` } : 0,
+        soma_parcelas: lastDataRow >= 2 ? { formula: `SUM(J2:J${lastDataRow})` } : 0,
+        troco: lastDataRow >= 2 ? { formula: `SUM(K2:K${lastDataRow})` } : 0
       });
       totalRow.font = { bold: true };
       totalRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
@@ -707,10 +700,10 @@ export default function RelatorioVendedorPage() {
           pattern: 'solid',
           fgColor: { argb: 'FFF1F5F9' }
         };
-        if (colNumber === 1 || colNumber === 3 || colNumber === 11) {
+        if (colNumber === 1 || colNumber === 2 || colNumber === 3 || colNumber >= 7) {
           cell.alignment = { horizontal: 'center' };
         }
-        if (colNumber === 9 || colNumber === 10 || colNumber === 12) {
+        if (colNumber === 7 || colNumber === 8 || colNumber === 10 || colNumber === 11) {
           cell.numFmt = '#,##0.00';
         }
       });

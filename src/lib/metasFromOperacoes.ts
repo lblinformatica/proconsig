@@ -64,16 +64,18 @@ async function fetchAllFromTable(table: string, selectCols: string) {
 }
 
 /**
- * Agrupa registros de `operacoes` por contrato (`operacao`) e filtra os elegíveis para Metas:
+ * Agrupa registros de `operacoes` por contrato (`operacao`), desconta parcelas já pagas em `baixas`
+ * e filtra os elegíveis para Metas/REFIN:
  * - Contratos com `num_parcela = 0` entram automaticamente (restam = 0).
- * - Demais contratos entram se `qtd_parcelas <= min_parcelas_refin` na tabela `coeficientes`.
+ * - Demais contratos entram se `qtd_parcelas_abertas <= min_parcelas_refin` na tabela `coeficientes`.
  */
 export async function fetchMetasFromOperacoes(): Promise<MetaElegivel[]> {
-  const [allOps, coefRes] = await Promise.all([
+  const [allOps, allBaixas, coefRes] = await Promise.all([
     fetchAllFromTable(
       'operacoes',
       'id, operacao, vencimento, cpf, nome_cliente, vendedor, contrato, num_parcela, coef, parcela_valor, valor, troco, grupo, contacobranca, fundo, convenio, cpf_valido, cliente_cadastrado, data_importacao, nome_arquivo'
     ),
+    fetchAllFromTable('baixas', 'cpf, operacao, vencimento'),
     supabase
       .schema(DB_SCHEMA)
       .from('coeficientes')
@@ -82,6 +84,16 @@ export async function fetchMetasFromOperacoes(): Promise<MetaElegivel[]> {
   ]);
 
   const coeficientesList: Coeficiente[] = coefRes.data || [];
+
+  const baixasSet = new Set<string>();
+  allBaixas.forEach((b: any) => {
+    const rawCpf = String(b.cpf || '').replace(/\D/g, '');
+    const op = String(b.operacao || '').trim();
+    const mesAno = b.vencimento ? String(b.vencimento).substring(0, 7) : '';
+    if (rawCpf && op && mesAno) {
+      baixasSet.add(`${rawCpf}::${op}::${mesAno}`);
+    }
+  });
 
   const grouped = new Map<string, any[]>();
   allOps.forEach((o: any) => {
@@ -100,9 +112,18 @@ export async function fetchMetasFromOperacoes(): Promise<MetaElegivel[]> {
       return da - db;
     });
 
-    const first = sorted[0];
     const hasZeroParcela = sorted.some(p => Number(p.num_parcela) === 0);
-    const qtdParcelas = hasZeroParcela ? 0 : sorted.length;
+    const openParcelas = hasZeroParcela
+      ? []
+      : sorted.filter(p => {
+          const rawCpf = String(p.cpf || '').replace(/\D/g, '');
+          const mesAno = p.vencimento ? String(p.vencimento).substring(0, 7) : '';
+          if (!rawCpf || !mesAno) return true;
+          return !baixasSet.has(`${rawCpf}::${opKey}::${mesAno}`);
+        });
+
+    const first = openParcelas[0] || sorted[0];
+    const qtdParcelas = hasZeroParcela ? 0 : openParcelas.length;
 
     const valorContrato = parseNum(first.contrato);
     const parcelaValor = parseNum(first.parcela_valor) || parseNum(first.valor);
@@ -126,7 +147,7 @@ export async function fetchMetasFromOperacoes(): Promise<MetaElegivel[]> {
 
     const somaParcelas = hasZeroParcela
       ? 0
-      : sorted.reduce((acc, p) => acc + parseNum(p.valor), 0);
+      : openParcelas.reduce((acc, p) => acc + parseNum(p.valor), 0);
 
     result.push({
       id: String(first.id ?? opKey),
