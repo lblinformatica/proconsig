@@ -26,7 +26,6 @@ import { SortableTh } from '@/components/SortableTh';
 import { Pagination } from '@/components/Pagination';
 import { fetchMetasFromOperacoes } from '@/lib/metasFromOperacoes';
 import { getCampaignPeriod } from '@/lib/campanha';
-import { formatGrupoLabel } from '@/lib/formatters';
 
 interface ContratoConfronto {
   operacao: string;
@@ -36,7 +35,7 @@ interface ContratoConfronto {
   vendedor_formatado: string;
   vendedor_codigo: string;
   convenio: string;
-  grupo: string;
+  empresa_ativacao: string;
   conta_ativacao: string;
   valor_contrato: number;
   parcela_valor: number;
@@ -215,15 +214,28 @@ export default function RelatorioVendedorPage() {
         return { formatted: clean, codigo: clean };
       };
 
-      // 2. Buscar todas as metas (derivadas de operacoes + coeficientes), todas as vendas e campanha
-      const [allMetas, allVendas, campRes] = await Promise.all([
+      // 2. Buscar todas as metas (derivadas de operacoes + coeficientes), todas as vendas, contas e campanha
+      const [allMetas, allVendas, campRes, contasRes] = await Promise.all([
         fetchMetasFromOperacoes(),
         fetchAllRows(
           'vendas',
-          'id, venda_id, cpf, codigo_operacao, contrato, operacao, corretor, carteira, valor, abat, status, created_at'
+          'id, venda_id, cpf, codigo_operacao, contrato, operacao, corretor, carteira, valor, abat, status, created_at, empresa_ativacao, conta_ativacao, grupo'
         ),
-        supabase.schema(DB_SCHEMA).from('campanha_metas').select('data_inicial, data_final').eq('id', 1).maybeSingle()
+        supabase.schema(DB_SCHEMA).from('campanha_metas').select('data_inicial, data_final').eq('id', 1).maybeSingle(),
+        supabase.schema(DB_SCHEMA).from('contas').select('grupo, conta_ativacao, empresa_ativacao')
       ]);
+
+      const contasByGroupAndNum = new Map<string, string>();
+      const contasByNum = new Map<string, string>();
+      (contasRes.data || []).forEach((ct: any) => {
+        const g = ct.grupo !== undefined && ct.grupo !== null ? String(ct.grupo).trim() : '';
+        const cNum = ct.conta_ativacao !== undefined && ct.conta_ativacao !== null ? String(ct.conta_ativacao).trim() : '';
+        const emp = ct.empresa_ativacao ? String(ct.empresa_ativacao).trim() : '';
+        if (cNum && emp) {
+          if (g) contasByGroupAndNum.set(`${g}::${cNum}`, emp);
+          if (!contasByNum.has(cNum)) contasByNum.set(cNum, emp);
+        }
+      });
 
       const defaultPeriodo = getCampaignPeriod(new Date());
       const startYmd = campRes.data?.data_inicial || defaultPeriodo.startYmd;
@@ -276,6 +288,17 @@ export default function RelatorioVendedorPage() {
         const parcelaValor = parseNumeric(m.parcela_valor);
         const vendaMatch = vendasMap.get(opKey);
 
+        const contaAtiv =
+          m.codigo_cobranca !== null && m.codigo_cobranca !== undefined && String(m.codigo_cobranca).trim() !== ''
+            ? String(m.codigo_cobranca).trim()
+            : (vendaMatch?.conta_ativacao ? String(vendaMatch.conta_ativacao).trim() : '');
+        const grupoRaw = m.grupo ? String(m.grupo).trim() : (vendaMatch?.grupo !== undefined && vendaMatch?.grupo !== null ? String(vendaMatch.grupo).trim() : '');
+        const empresaAtiv =
+          (grupoRaw && contaAtiv ? contasByGroupAndNum.get(`${grupoRaw}::${contaAtiv}`) : undefined) ||
+          (contaAtiv ? contasByNum.get(contaAtiv) : undefined) ||
+          (vendaMatch?.empresa_ativacao ? String(vendaMatch.empresa_ativacao).trim() : '') ||
+          '-';
+
         resultado.push({
           operacao: opKey,
           cpf: m.cpf || '-',
@@ -284,11 +307,8 @@ export default function RelatorioVendedorPage() {
           vendedor_formatado: vendResolved.formatted,
           vendedor_codigo: vendResolved.codigo,
           convenio: m.cod_fundo ? String(m.cod_fundo).trim() : (m.convenio ? String(m.convenio).trim() : '-'),
-          grupo: m.grupo ? formatGrupoLabel(m.grupo) : (vendaMatch?.grupo ? formatGrupoLabel(vendaMatch.grupo) : '-'),
-          conta_ativacao:
-            m.codigo_cobranca !== null && m.codigo_cobranca !== undefined && String(m.codigo_cobranca).trim() !== ''
-              ? String(m.codigo_cobranca).trim()
-              : (vendaMatch?.conta_ativacao ? String(vendaMatch.conta_ativacao).trim() : '-'),
+          empresa_ativacao: empresaAtiv,
+          conta_ativacao: contaAtiv || '-',
           valor_contrato: valorContrato,
           parcela_valor: parcelaValor,
           qtd_parcelas: qtdParcelas,
@@ -598,7 +618,7 @@ export default function RelatorioVendedorPage() {
         { header: 'CPF', key: 'cpf', width: 18 },
         { header: 'Nome do Cliente', key: 'nome_cliente', width: 34 },
         { header: 'Convênio / Fundo', key: 'convenio', width: 38 },
-        { header: 'Grupo', key: 'grupo', width: 20 },
+        { header: 'Empresa Ativação', key: 'empresa_ativacao', width: 28 },
         { header: 'Conta Ativação', key: 'conta_ativacao', width: 18 },
         { header: 'Valor Contrato (R$)', key: 'valor_contrato', width: 20 },
         { header: 'Valor Parcela (R$)', key: 'parcela_valor', width: 18 },
@@ -626,7 +646,7 @@ export default function RelatorioVendedorPage() {
           cpf: c.cpf,
           nome_cliente: c.nome_cliente,
           convenio: c.convenio,
-          grupo: c.grupo,
+          empresa_ativacao: c.empresa_ativacao,
           conta_ativacao: c.conta_ativacao,
           valor_contrato: c.valor_contrato,
           parcela_valor: c.parcela_valor,
@@ -660,7 +680,7 @@ export default function RelatorioVendedorPage() {
         cpf: '',
         nome_cliente: '',
         convenio: '',
-        grupo: '',
+        empresa_ativacao: '',
         conta_ativacao: '',
         valor_contrato: lastDataRow >= 2 ? { formula: `SUM(I2:I${lastDataRow})` } : 0,
         parcela_valor: lastDataRow >= 2 ? { formula: `SUM(J2:J${lastDataRow})` } : 0,
