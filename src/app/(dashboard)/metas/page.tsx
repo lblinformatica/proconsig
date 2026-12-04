@@ -560,15 +560,21 @@ export default function MetasPage() {
       const ExcelJS = (await import('exceljs')).default;
       const workbook = new ExcelJS.Workbook();
       const thinBorder = {
-        top: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } }
+        top: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        left: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        bottom: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        right: { style: 'thin' as const, color: { argb: 'FF334155' } }
       };
-      const applyRowBorders = (row: any) => {
-        row.eachCell({ includeEmpty: true }, (cell: any) => {
-          cell.border = thinBorder;
-        });
+      const applyRowBorders = (row: any, maxCol?: number) => {
+        if (maxCol) {
+          for (let col = 1; col <= maxCol; col++) {
+            row.getCell(col).border = thinBorder;
+          }
+        } else {
+          row.eachCell({ includeEmpty: true }, (cell: any) => {
+            cell.border = thinBorder;
+          });
+        }
       };
 
       if (hasAcompanhamento) {
@@ -580,29 +586,56 @@ export default function MetasPage() {
 
         const wsAcomp = workbook.addWorksheet('Acompanhamento de Metas');
         wsAcomp.columns = [
-          { width: 28 },
-          { width: 20 },
-          { width: 20 },
-          { width: 20 },
+          { width: 26 },
+          { width: 24 },
+          { width: 18 },
+          { width: 18 },
           { width: 16 },
           { width: 22 }
         ];
 
+        // Linha 1: Título mesclado A1:F1 centralizado com borda
         const titleRow = wsAcomp.addRow(['Acompanhamento de Metas por Vendedor']);
-        titleRow.font = { bold: true, size: 13 };
-        titleRow.getCell(1).border = thinBorder;
+        wsAcomp.mergeCells('A1:F1');
+        titleRow.height = 24;
+        titleRow.font = { bold: true, size: 12 };
+        titleRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+        applyRowBorders(titleRow, 6);
 
-        const campRow = wsAcomp.addRow(['Campanha', `${formatDateBR(campanhaInicio)} a ${formatDateBR(campanhaFim)}`, 'Dias úteis restantes:', diasUteis]);
-        campRow.getCell(1).font = { bold: true };
-        campRow.getCell(3).font = { bold: true };
-        campRow.eachCell((cell) => { cell.border = thinBorder; });
-
+        // Linhas 2 e 3: Espaço em branco
+        wsAcomp.addRow([]);
         wsAcomp.addRow([]);
 
+        // Linha 4: Campanha | Período | Dias úteis restantes: (C4:D4) | valor (E4:F4)
+        const campRow = wsAcomp.addRow([
+          'Campanha',
+          `${formatDateBR(campanhaInicio)} a ${formatDateBR(campanhaFim)}`,
+          'Dias úteis restantes:',
+          '',
+          diasUteis,
+          ''
+        ]);
+        wsAcomp.mergeCells('C4:D4');
+        wsAcomp.mergeCells('E4:F4');
+        campRow.height = 20;
+        campRow.getCell(1).font = { bold: true };
+        campRow.getCell(3).font = { bold: true };
+        for (let col = 1; col <= 6; col++) {
+          campRow.getCell(col).alignment = { vertical: 'middle', horizontal: 'center' };
+          campRow.getCell(col).border = thinBorder;
+        }
+
+        // Linhas 5, 6 e 7: Espaço em branco
+        wsAcomp.addRow([]);
+        wsAcomp.addRow([]);
+        wsAcomp.addRow([]);
+
+        // Linha 8: Cabeçalho da tabela de acompanhamento
         const headerAcomp = wsAcomp.addRow(['Vendedor', 'Objetivo (R$)', 'Vendas (R$)', 'Restam (R$)', 'Atingido (%)', 'Objetivo Diário (R$)']);
+        headerAcomp.height = 20;
         headerAcomp.font = { bold: true };
         headerAcomp.alignment = { vertical: 'middle', horizontal: 'center' };
-        applyRowBorders(headerAcomp);
+        applyRowBorders(headerAcomp, 6);
 
         painelCalculado.rows.forEach(r => {
           const row = wsAcomp.addRow([
@@ -610,15 +643,21 @@ export default function MetasPage() {
             Number(r.objetivo.toFixed(2)),
             Number(r.vendas.toFixed(2)),
             Number(r.restam.toFixed(2)),
-            `${r.atingido.toFixed(2).replace('.', ',')}%`,
+            Number((r.atingido / 100).toFixed(4)),
             Number(r.objetivoDiario.toFixed(2))
           ]);
+          row.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
           row.getCell(2).numFmt = '#,##0.00';
+          row.getCell(2).alignment = { vertical: 'middle', horizontal: 'right' };
           row.getCell(3).numFmt = '#,##0.00';
+          row.getCell(3).alignment = { vertical: 'middle', horizontal: 'right' };
           row.getCell(4).numFmt = '#,##0.00';
-          row.getCell(5).alignment = { horizontal: 'center' };
+          row.getCell(4).alignment = { vertical: 'middle', horizontal: 'right' };
+          row.getCell(5).numFmt = '0.00%';
+          row.getCell(5).alignment = { vertical: 'middle', horizontal: 'center' };
           row.getCell(6).numFmt = '#,##0.00';
-          applyRowBorders(row);
+          row.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' };
+          applyRowBorders(row, 6);
         });
 
         const totalAcomp = wsAcomp.addRow([
@@ -626,73 +665,102 @@ export default function MetasPage() {
           Number(painelCalculado.totalObjetivo.toFixed(2)),
           Number(painelCalculado.totalVendas.toFixed(2)),
           Number(painelCalculado.totalRestam.toFixed(2)),
-          `${painelCalculado.percAtingido.toFixed(2).replace('.', ',')}%`,
+          Number((painelCalculado.percAtingido / 100).toFixed(4)),
           Number(painelCalculado.totalObjetivoDiario.toFixed(2))
         ]);
         totalAcomp.font = { bold: true };
-        totalAcomp.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        for (let colNumber = 1; colNumber <= 6; colNumber++) {
+          const cell = totalAcomp.getCell(colNumber);
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-          if (colNumber === 2 || colNumber === 3 || colNumber === 4 || colNumber === 6) {
-            cell.numFmt = '#,##0.00';
+          if (colNumber === 1) {
+            cell.alignment = { vertical: 'middle', horizontal: 'left' };
           } else if (colNumber === 5) {
-            cell.alignment = { horizontal: 'center' };
+            cell.numFmt = '0.00%';
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          } else {
+            cell.numFmt = '#,##0.00';
+            cell.alignment = { vertical: 'middle', horizontal: 'right' };
           }
-        });
-        applyRowBorders(totalAcomp);
+          cell.border = thinBorder;
+        }
 
         wsAcomp.addRow([]);
         const resHeader = wsAcomp.addRow(['Resumo da Campanha', 'Valor (R$)', 'Percentual (%)']);
         resHeader.font = { bold: true };
-        resHeader.eachCell((cell) => { cell.border = thinBorder; });
+        resHeader.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
+        resHeader.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
+        resHeader.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
+        applyRowBorders(resHeader, 3);
 
         const resumoItems = [
-          ['Restam (Meta 100%)', Number(painelCalculado.totalRestam.toFixed(2)), `${painelCalculado.percRestam.toFixed(2).replace('.', ',')}%`],
-          ['Meta 70%', Number(painelCalculado.meta70.toFixed(2)), '70,00%'],
-          ['Atingido 70%', Number(painelCalculado.atingido70.toFixed(2)), `${painelCalculado.percAtingido70.toFixed(2).replace('.', ',')}%`],
-          ['Restam 70%', Number(painelCalculado.restam70.toFixed(2)), `${painelCalculado.percRestam70.toFixed(2).replace('.', ',')}%`]
+          ['Restam (Meta 100%)', Number(painelCalculado.totalRestam.toFixed(2)), Number((painelCalculado.percRestam / 100).toFixed(4))],
+          ['Meta 70%', Number(painelCalculado.meta70.toFixed(2)), 0.7],
+          ['Atingido 70%', Number(painelCalculado.atingido70.toFixed(2)), Number((painelCalculado.percAtingido70 / 100).toFixed(4))],
+          ['Restam 70%', Number(painelCalculado.restam70.toFixed(2)), Number((painelCalculado.percRestam70 / 100).toFixed(4))]
         ];
         resumoItems.forEach(item => {
           const rRow = wsAcomp.addRow(item);
           rRow.getCell(1).font = { bold: true };
+          rRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
           rRow.getCell(2).numFmt = '#,##0.00';
-          rRow.getCell(3).alignment = { horizontal: 'center' };
-          rRow.eachCell((cell) => { cell.border = thinBorder; });
+          rRow.getCell(2).alignment = { vertical: 'middle', horizontal: 'right' };
+          rRow.getCell(3).numFmt = '0.00%';
+          rRow.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
+          applyRowBorders(rRow, 3);
         });
       }
 
       if (allData.length > 0) {
         const exportData = allData.map(m => ({
-          'Operação': m.operacao,
-          'Vencimento': m.vencimento ? new Date(m.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : '',
-          'CPF/CNPJ': m.cpf,
-          'Nome': m.nome_cliente,
-          'Vendedor': getVendedorDisplay(m.vendedor),
-          'Contrato': m.contrato,
-          'Restam': m.restam,
-          'Coef': m.coef,
-          'Parcela': m.parcela_valor,
-          'Troco': m.troco,
-          'Data Pagamento': '',
-          'Código Cobrança': m.codigo_cobranca,
-          'Cód. Fundo': m.cod_fundo,
-          'Convênio': m.convenio,
-          'Saldo': m.saldo,
-          'Status Cliente': m.cliente_cadastrado ? 'Cadastrado' : 'Não Cadastrado',
-          'CPF Válido': m.cpf_valido ? 'Sim' : 'Não',
-          'Data Importação': new Date(m.data_importacao).toLocaleString('pt-BR')
+          operacao: m.operacao,
+          cpf: m.cpf,
+          nome: m.nome_cliente,
+          vendedor: getVendedorDisplay(m.vendedor),
+          contrato: Number((Number(m.contrato) || 0).toFixed(2)),
+          restam: Number(m.restam ?? 0),
+          coef: Number((Number(m.coef) || 0).toFixed(3)),
+          parcela: Number((Number(m.parcela_valor) || 0).toFixed(2)),
+          troco: Number((Number(m.troco) || 0).toFixed(2))
         }));
 
         const ws = workbook.addWorksheet('Metas');
-        const headers = Object.keys(exportData[0]);
-        ws.columns = headers.map(h => ({ header: h, key: h, width: Math.max(h.length + 4, 15) }));
+        ws.columns = [
+          { header: 'Operação', key: 'operacao', width: 14 },
+          { header: 'CPF/CNPJ', key: 'cpf', width: 18 },
+          { header: 'Nome', key: 'nome', width: 34 },
+          { header: 'Vendedor', key: 'vendedor', width: 24 },
+          { header: 'Contrato', key: 'contrato', width: 16 },
+          { header: 'Restam', key: 'restam', width: 12 },
+          { header: 'Coef', key: 'coef', width: 12 },
+          { header: 'Parcela', key: 'parcela', width: 16 },
+          { header: 'Troco', key: 'troco', width: 16 }
+        ];
+
         const headerRow = ws.getRow(1);
         headerRow.font = { bold: true };
-        headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
-        applyRowBorders(headerRow);
+        headerRow.height = 20;
+        for (let col = 1; col <= 9; col++) {
+          const hCell = headerRow.getCell(col);
+          hCell.alignment = { vertical: 'middle', horizontal: 'center' };
+          hCell.border = thinBorder;
+        }
 
         exportData.forEach(rowData => {
           const added = ws.addRow(rowData);
-          applyRowBorders(added);
+          added.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
+          added.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(5).numFmt = '#,##0.00';
+          added.getCell(5).alignment = { vertical: 'middle', horizontal: 'right' };
+          added.getCell(6).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(7).numFmt = '0.000';
+          added.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(8).numFmt = '#,##0.00';
+          added.getCell(8).alignment = { vertical: 'middle', horizontal: 'right' };
+          added.getCell(9).numFmt = '#,##0.00';
+          added.getCell(9).alignment = { vertical: 'middle', horizontal: 'right' };
+          applyRowBorders(added, 9);
         });
       }
 
