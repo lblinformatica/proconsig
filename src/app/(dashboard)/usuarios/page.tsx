@@ -52,11 +52,11 @@ export default function UsuariosPage() {
   };
 
   const showConfirm = (title: string, message: string, onConfirm: () => void, type: 'danger' | 'primary' = 'primary') => {
-    setNotification({ 
-      isOpen: true, 
-      title, 
-      message, 
-      type, 
+    setNotification({
+      isOpen: true,
+      title,
+      message,
+      type,
       onConfirm: () => { onConfirm(); setNotification(prev => ({ ...prev, isOpen: false })); },
       onCancel: () => setNotification(prev => ({ ...prev, isOpen: false }))
     });
@@ -139,7 +139,7 @@ export default function UsuariosPage() {
     setModalOpen(false);
     setSelectedUser(null);
     setActionType(null);
-  };  const totalPages = Math.ceil(total / PAGE_SIZE);
+  }; const totalPages = Math.ceil(total / PAGE_SIZE);
 
   return (
     <div className="animate-fade-in">
@@ -246,7 +246,7 @@ export default function UsuariosPage() {
                             usr.status === 'ativo'
                               ? 'var(--color-success)'
                               : usr.status === 'inativo'
-                                ? 'var(--color-text-muted)'
+                                ? 'var(--color-warning)'
                                 : usr.status === 'rejeitado'
                                   ? 'var(--color-danger)'
                                   : 'var(--color-warning)'
@@ -353,8 +353,8 @@ export default function UsuariosPage() {
         title={
           actionType === 'delete' ? 'Excluir Usuário Permanentemente' :
             actionType === 'reject' ? 'Rejeitar Cadastro' :
-            actionType === 'deactivate' ? 'Desativar Usuário' :
-              actionType === 'reactivate' ? 'Reativar Usuário' : 'Aprovar Acesso'
+              actionType === 'deactivate' ? 'Desativar Usuário' :
+                actionType === 'reactivate' ? 'Reativar Usuário' : 'Aprovar Acesso'
         }
         message={
           <span>
@@ -369,9 +369,9 @@ export default function UsuariosPage() {
         confirmText={
           actionType === 'delete' ? 'Sim, Excluir' :
             actionType === 'reject' ? 'Rejeitar Cadastro' :
-                actionType === 'deactivate' ? 'Desativar Acesso' :
-                  actionType === 'reactivate' ? 'Reativar' :
-                    'Confirmar Aprovação'
+              actionType === 'deactivate' ? 'Desativar Acesso' :
+                actionType === 'reactivate' ? 'Reativar' :
+                  'Confirmar Aprovação'
         }
         onConfirm={handleActionConfirm}
         onCancel={() => setModalOpen(false)}
@@ -391,7 +391,7 @@ export default function UsuariosPage() {
         title={notification.title}
         message={notification.message}
         confirmType={notification.type}
-        onConfirm={notification.onConfirm || (() => {})}
+        onConfirm={notification.onConfirm || (() => { })}
         onCancel={notification.onCancel}
         confirmText={notification.onCancel ? 'Confirmar' : 'Entendi'}
       />

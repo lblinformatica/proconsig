@@ -680,7 +680,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div style={{ padding: isSidebarCollapsed ? '0.75rem 0.5rem' : '0.75rem', borderTop: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', alignItems: isSidebarCollapsed ? 'center' : 'stretch' }}>
           {!isSidebarCollapsed && (
             <div style={{ marginBottom: '0.75rem', fontSize: '0.85rem', overflow: 'hidden' }}>
-              <strong style={{ display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{userProfile?.nome}</strong>
+              <strong style={{ display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', textTransform: 'capitalize' }}>{userProfile?.nome.toLowerCase()}</strong>
               <span style={{ color: 'var(--color-text-muted)', display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{userProfile?.email}</span>
             </div>
           )}

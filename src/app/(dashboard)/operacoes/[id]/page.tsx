@@ -13,11 +13,11 @@ import {
 
 // Estilos compartilhados (mesma lógica visual do modal)
 const labelStyle = {
-  fontSize: '0.75rem',
+  fontSize: '0.95rem',
   color: 'var(--color-text-muted)',
   display: 'block',
   marginBottom: '0.25rem',
-  textTransform: 'uppercase' as const,
+  textTransform: 'capitalize' as const,
   letterSpacing: '0.025em'
 };
 
