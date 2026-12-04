@@ -244,8 +244,8 @@ export default function NovaVenda() {
       return showAlert('Cliente com restritivo interno (Inadimplência)', 'Este CPF possui restrição interna e não é permitido prosseguir com a venda.');
     }
 
-    // Buscar Baixas (Parcelas já pagas)
-    const { data: baixas } = await supabase.schema(DB_SCHEMA).from('baixas').select('*').eq('cpf', rawCpf);
+    // Buscar Baixas (Parcelas já pagas) — aceita CPF formatado ou apenas dígitos
+    const { data: baixas } = await supabase.schema(DB_SCHEMA).from('baixas').select('*').in('cpf', [rawCpf, formattedCpf]);
     setBaixasCliente(baixas || []);
 
     const { data: cliente } = await supabase.schema(DB_SCHEMA).from('clientes').select('*').eq('cpf', formattedCpf).single();
@@ -343,9 +343,10 @@ export default function NovaVenda() {
         const isBaixada = baixasCliente.some(b => {
           const bMesAno = b.vencimento ? b.vencimento.substring(0, 7) : '';
           const oMesAno = o.vencimento ? o.vencimento.substring(0, 7) : '';
+          const rawBCpf = String(b.cpf || '').replace(/\D/g, '');
           return (
-            b.cpf === rawOCpf &&
-            b.operacao === o.operacao.toString() &&
+            rawBCpf === rawOCpf &&
+            String(b.operacao).trim() === o.operacao.toString().trim() &&
             bMesAno && oMesAno && bMesAno === oMesAno
           );
         });

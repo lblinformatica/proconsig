@@ -401,8 +401,8 @@ export default function NovaVendaLote() {
       );
     }
 
-    // Buscar Baixas (Parcelas já pagas)
-    const { data: baixas } = await supabase.schema(DB_SCHEMA).from('baixas').select('*').eq('cpf', rawCpf);
+    // Buscar Baixas (Parcelas já pagas) — aceita CPF formatado ou apenas dígitos
+    const { data: baixas } = await supabase.schema(DB_SCHEMA).from('baixas').select('*').in('cpf', [rawCpf, formattedCpf]);
     setBaixasCliente(baixas || []);
 
     const { data: cliente } = await supabase.schema(DB_SCHEMA).from('clientes').select('*').eq('cpf', formattedCpf).single();
@@ -528,8 +528,9 @@ export default function NovaVendaLote() {
         const isBaixada = baixasCliente.some(b => {
           const bMesAno = b.vencimento ? b.vencimento.substring(0, 7) : '';
           const oMesAno = o.vencimento ? o.vencimento.substring(0, 7) : '';
+          const rawBCpf = String(b.cpf || '').replace(/\D/g, '');
           return (
-            b.cpf === rawOCpf &&
+            rawBCpf === rawOCpf &&
             String(b.operacao).trim() === opKey &&
             bMesAno &&
             oMesAno &&
