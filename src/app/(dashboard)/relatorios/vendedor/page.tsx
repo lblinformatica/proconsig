@@ -666,6 +666,7 @@ export default function RelatorioVendedorPage() {
         row.getCell(2).alignment = { horizontal: 'center' };
         row.getCell(3).alignment = { horizontal: 'center' };
         row.getCell(4).alignment = { horizontal: 'center' };
+        row.getCell(6).alignment = { horizontal: 'center' };
         row.getCell(7).numFmt = '#,##0.00';
         row.getCell(7).alignment = { horizontal: 'center' };
         row.getCell(8).numFmt = '#,##0.00';
