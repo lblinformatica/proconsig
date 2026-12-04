@@ -149,6 +149,11 @@ export async function fetchMetasFromOperacoes(): Promise<MetaElegivel[]> {
       ? 0
       : openParcelas.reduce((acc, p) => acc + parseNum(p.valor), 0);
 
+    // Desconsidera contratos cujo saldo devedor seja maior que o valor do contrato
+    if (Math.round(somaParcelas * 100) > Math.round(valorContrato * 100)) {
+      return;
+    }
+
     result.push({
       id: String(first.id ?? opKey),
       operacao: opKey,
