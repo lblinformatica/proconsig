@@ -648,15 +648,15 @@ export default function MetasPage() {
           ]);
           row.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
           row.getCell(2).numFmt = '#,##0.00';
-          row.getCell(2).alignment = { vertical: 'middle', horizontal: 'right' };
+          row.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
           row.getCell(3).numFmt = '#,##0.00';
-          row.getCell(3).alignment = { vertical: 'middle', horizontal: 'right' };
+          row.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
           row.getCell(4).numFmt = '#,##0.00';
-          row.getCell(4).alignment = { vertical: 'middle', horizontal: 'right' };
+          row.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' };
           row.getCell(5).numFmt = '0.00%';
           row.getCell(5).alignment = { vertical: 'middle', horizontal: 'center' };
           row.getCell(6).numFmt = '#,##0.00';
-          row.getCell(6).alignment = { vertical: 'middle', horizontal: 'right' };
+          row.getCell(6).alignment = { vertical: 'middle', horizontal: 'center' };
           applyRowBorders(row, 6);
         });
 
@@ -679,7 +679,7 @@ export default function MetasPage() {
             cell.alignment = { vertical: 'middle', horizontal: 'center' };
           } else {
             cell.numFmt = '#,##0.00';
-            cell.alignment = { vertical: 'middle', horizontal: 'right' };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
           }
           cell.border = thinBorder;
         }
@@ -703,7 +703,7 @@ export default function MetasPage() {
           rRow.getCell(1).font = { bold: true };
           rRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
           rRow.getCell(2).numFmt = '#,##0.00';
-          rRow.getCell(2).alignment = { vertical: 'middle', horizontal: 'right' };
+          rRow.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
           rRow.getCell(3).numFmt = '0.00%';
           rRow.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
           applyRowBorders(rRow, 3);
@@ -752,14 +752,14 @@ export default function MetasPage() {
           added.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
           added.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' };
           added.getCell(5).numFmt = '#,##0.00';
-          added.getCell(5).alignment = { vertical: 'middle', horizontal: 'right' };
+          added.getCell(5).alignment = { vertical: 'middle', horizontal: 'center' };
           added.getCell(6).alignment = { vertical: 'middle', horizontal: 'center' };
           added.getCell(7).numFmt = '0.000';
           added.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' };
           added.getCell(8).numFmt = '#,##0.00';
-          added.getCell(8).alignment = { vertical: 'middle', horizontal: 'right' };
+          added.getCell(8).alignment = { vertical: 'middle', horizontal: 'center' };
           added.getCell(9).numFmt = '#,##0.00';
-          added.getCell(9).alignment = { vertical: 'middle', horizontal: 'right' };
+          added.getCell(9).alignment = { vertical: 'middle', horizontal: 'center' };
           applyRowBorders(added, 9);
         });
       }
