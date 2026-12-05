@@ -305,10 +305,60 @@ export default function InadimplentesPage() {
         'Arquivo': item.nome_arquivo || ''
       }));
 
-      const ws = XLSX.utils.json_to_sheet(exportData);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Inadimplentes');
-      XLSX.writeFile(wb, `inadimplentes_${new Date().toISOString().split('T')[0]}.xlsx`);
+      const ExcelJS = (await import('exceljs')).default;
+      const workbook = new ExcelJS.Workbook();
+      const ws = workbook.addWorksheet('Inadimplentes');
+      const headers = Object.keys(exportData[0]);
+      ws.columns = headers.map(h => ({ header: h, key: h, width: Math.max(h.length + 4, 12) }));
+
+      const thinBorder = {
+        top: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        left: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        bottom: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        right: { style: 'thin' as const, color: { argb: 'FF334155' } }
+      };
+
+      const headerRow = ws.getRow(1);
+      headerRow.font = { bold: true };
+      headerRow.height = 20;
+      for (let col = 1; col <= headers.length; col++) {
+        const cell = headerRow.getCell(col);
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        cell.border = thinBorder;
+      }
+
+      const centerCols = new Set([1, 3]); // CPF, Importado em
+
+      exportData.forEach(rowData => {
+        const added = ws.addRow(rowData);
+        for (let col = 1; col <= headers.length; col++) {
+          const cell = added.getCell(col);
+          cell.border = thinBorder;
+          cell.alignment = {
+            vertical: 'middle',
+            horizontal: centerCols.has(col) ? 'center' : 'left'
+          };
+        }
+      });
+
+      headers.forEach((h, idx) => {
+        let maxLen = h.length;
+        exportData.forEach(row => {
+          const rawVal = (row as Record<string, any>)[h];
+          const strVal = rawVal !== null && rawVal !== undefined ? String(rawVal) : '';
+          if (strVal.length > maxLen) maxLen = strVal.length;
+        });
+        ws.getColumn(idx + 1).width = Math.min(Math.max(maxLen + 4, 12), 55);
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `inadimplentes_${new Date().toISOString().split('T')[0]}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
     } catch (err: any) {
       showAlert('Erro', 'Falha ao exportar inadimplentes: ' + (err.message || err), 'danger');
     } finally {

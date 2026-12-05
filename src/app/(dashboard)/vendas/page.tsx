@@ -324,6 +324,16 @@ function VendasListContent() {
       }
 
       const timestamp = new Date().toLocaleString('pt-BR');
+      const parseNum = (val: any) => {
+        if (val === undefined || val === null || val === '') return 0;
+        if (typeof val === 'number') return isNaN(val) ? 0 : val;
+        const s = String(val).trim().replace(/\s/g, '');
+        if (!s) return 0;
+        const clean = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
+        const n = parseFloat(clean);
+        return isNaN(n) ? 0 : n;
+      };
+
       const rows = allData.map(v => ({
         'Contrato': getContratoDisplay(v),
         'Status Venda': v.status === 'Pago' ? 'PAGA' : 'ABERTA',
@@ -343,11 +353,11 @@ function VendasListContent() {
         'Carteira': getVendedorFormatted(v.carteira),
         'Novo Cliente': v.novo_cliente || '-',
         'Atualização Cadastral': v.atualizacao_cadastral || '-',
-        'Valor Contrato': v.valor || 0,
-        'Saldo Devedor': v.saldo || 0,
-        'Valor Líquido': v.abat || 0,
-        'Parcela': v.parcela || 0,
-        'Coeficiente': v.coef || 0,
+        'Valor Contrato': parseNum(v.valor),
+        'Saldo Devedor': parseNum(v.saldo),
+        'Valor Líquido': parseNum(v.abat),
+        'Parcela': parseNum(v.parcela),
+        'Coeficiente': parseNum(v.coef),
         'Prazo': v.prazo || 0,
         'Banco (Débito)': v.banco || '-',
         'Agência (Débito)': `${v.agencia || ''}-${v.agencia_dv || ''}`,
@@ -379,6 +389,11 @@ function VendasListContent() {
 
       rows.forEach(rowData => {
         const addedRow = worksheet.addRow(rowData);
+        addedRow.getCell('Valor Contrato').numFmt = '#,##0.00';
+        addedRow.getCell('Saldo Devedor').numFmt = '#,##0.00';
+        addedRow.getCell('Valor Líquido').numFmt = '#,##0.00';
+        addedRow.getCell('Parcela').numFmt = '#,##0.00';
+        addedRow.getCell('Coeficiente').numFmt = '0.000';
         const isPix = String(rowData['Forma Recebimento'])?.toLowerCase().includes('pix');
         const isPoupanca = String(rowData['Conta (Crédito)'])?.toLowerCase().includes('poupan') ||
           String(rowData['Conta (Débito)'])?.toLowerCase().includes('poupan') ||

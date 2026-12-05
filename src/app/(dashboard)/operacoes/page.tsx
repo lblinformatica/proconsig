@@ -419,46 +419,101 @@ export default function OperacoesPage() {
     }
 
     if (allData.length > 0) {
+      const parseNum = (val: any) => {
+        if (val === undefined || val === null || val === '') return 0;
+        if (typeof val === 'number') return isNaN(val) ? 0 : val;
+        const s = String(val).trim();
+        if (!s) return 0;
+        if (s.includes(',')) {
+          const n = parseFloat(s.replace(/\./g, '').replace(',', '.'));
+          return isNaN(n) ? 0 : n;
+        }
+        const n = parseFloat(s);
+        return isNaN(n) ? 0 : n;
+      };
+
+      const formatVencimento = (val: any) => {
+        if (!val) return 'Sem Data';
+        const d = new Date(String(val).includes('T') ? val : `${val}T12:00:00`);
+        return isNaN(d.getTime()) ? 'Sem Data' : d.toLocaleDateString('pt-BR');
+      };
+
       const exportData = allData.map(op => ({
-        'Nome': op.nome_cliente,
-        'CPF': op.cpf,
-        'Contrato': op.contrato,
-        'Operação': op.operacao,
-        'Vencimento': new Date(op.vencimento + 'T12:00:00').toLocaleDateString('pt-BR'),
-        'Valor': op.valor,
-        'Parcela': op.parcela_valor,
-        'Saldo': op.saldo,
-        'Troco': op.troco,
-        'Coef': op.coef,
-        'Grupo': op.grupo,
-        'Conta Cobrança': op.contacobranca,
-        'Fundo': op.fundo,
-        'Convênio': op.convenio,
+        'Nome': op.nome_cliente || '',
+        'CPF': op.cpf || '',
+        'Contrato': parseNum(op.contrato),
+        'Operação': op.operacao ?? '',
+        'Vencimento': formatVencimento(op.vencimento),
+        'Valor': parseNum(op.valor),
+        'Parcela': parseNum(op.parcela_valor),
+        'Saldo': parseNum(op.saldo),
+        'Troco': parseNum(op.troco),
+        'Coef': op.coef ?? '',
+        'Grupo': formatGrupoLabel(op.grupo),
+        'Conta Cobrança': op.contacobranca ?? '',
+        'Fundo': op.fundo || '',
+        'Convênio': op.convenio || '',
         'Status Cliente': op.cliente_cadastrado ? 'Cadastrado' : 'Não Cadastrado',
         'CPF Válido': op.cpf_valido ? 'Sim' : 'Não',
-        'Data Importação': new Date(op.data_importacao).toLocaleString('pt-BR')
+        'Data Importação': op.data_importacao ? new Date(op.data_importacao).toLocaleString('pt-BR') : ''
       }));
 
       const ExcelJS = (await import('exceljs')).default;
       const workbook = new ExcelJS.Workbook();
       const ws = workbook.addWorksheet('Operações');
       const headers = Object.keys(exportData[0]);
-      ws.columns = headers.map(h => ({ header: h, key: h, width: Math.max(h.length + 4, 15) }));
+      ws.columns = headers.map(h => ({ header: h, key: h, width: Math.max(h.length + 4, 12) }));
       const thinBorder = {
-        top: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin' as const, color: { argb: 'FFCBD5E1' } }
+        top: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        left: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        bottom: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        right: { style: 'thin' as const, color: { argb: 'FF334155' } }
       };
 
       const headerRow = ws.getRow(1);
       headerRow.font = { bold: true };
-      headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
-      headerRow.eachCell({ includeEmpty: true }, (cell) => { cell.border = thinBorder; });
+      headerRow.height = 20;
+      for (let col = 1; col <= headers.length; col++) {
+        const cell = headerRow.getCell(col);
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        cell.border = thinBorder;
+      }
+
+      const moneyCols = new Set([3, 6, 7, 8, 9]); // Contrato, Valor, Parcela, Saldo, Troco
+      const centerCols = new Set([2, 3, 4, 5, 6, 7, 8, 9]); // CPF, Contrato, Operação, Vencimento, Valor, Parcela, Saldo, Troco
 
       exportData.forEach(rowData => {
         const added = ws.addRow(rowData);
-        added.eachCell({ includeEmpty: true }, (cell) => { cell.border = thinBorder; });
+        for (let col = 1; col <= headers.length; col++) {
+          const cell = added.getCell(col);
+          cell.border = thinBorder;
+          if (moneyCols.has(col)) {
+            cell.numFmt = '#,##0.00';
+          }
+          if (centerCols.has(col)) {
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+          } else {
+            cell.alignment = { vertical: 'middle', horizontal: 'left' };
+          }
+        }
+      });
+
+      // Auto-fit colunas baseado no cabeçalho e no maior conteúdo
+      headers.forEach((h, idx) => {
+        let maxLen = h.length;
+        exportData.forEach(row => {
+          const rawVal = (row as Record<string, any>)[h];
+          let strVal = '';
+          if (rawVal !== null && rawVal !== undefined) {
+            if (moneyCols.has(idx + 1) && typeof rawVal === 'number') {
+              strVal = rawVal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            } else {
+              strVal = String(rawVal);
+            }
+          }
+          if (strVal.length > maxLen) maxLen = strVal.length;
+        });
+        ws.getColumn(idx + 1).width = Math.min(Math.max(maxLen + 4, 12), 55);
       });
 
       const buffer = await workbook.xlsx.writeBuffer();

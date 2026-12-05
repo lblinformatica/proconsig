@@ -351,21 +351,87 @@ export default function BaixasPage() {
         return;
       }
 
+      const formatDateSafe = (val: any) => {
+        if (!val) return 'Sem Data';
+        const d = new Date(String(val).includes('T') ? val : `${val}T12:00:00`);
+        return isNaN(d.getTime()) ? 'Sem Data' : d.toLocaleDateString('pt-BR');
+      };
+
       const exportData = allRows.map(item => ({
         'CPF': formatCPF(item.cpf || ''),
         'Nome': item.nome || '',
         'Contrato': item.operacao || '',
         'Parcela': Number(item.parcela || 0),
-        'Vencimento': item.vencimento ? new Date(item.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : '',
-        'Data Baixa': item.data_baixa ? new Date(item.data_baixa + 'T12:00:00').toLocaleDateString('pt-BR') : '',
+        'Vencimento': formatDateSafe(item.vencimento),
+        'Data Baixa': formatDateSafe(item.data_baixa),
         'Arquivo': item.nome_arquivo || '',
         'Importado em': item.data_importacao ? new Date(item.data_importacao).toLocaleString('pt-BR') : ''
       }));
 
-      const ws = XLSX.utils.json_to_sheet(exportData);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Baixas');
-      XLSX.writeFile(wb, `baixas_${new Date().toISOString().split('T')[0]}.xlsx`);
+      const ExcelJS = (await import('exceljs')).default;
+      const workbook = new ExcelJS.Workbook();
+      const ws = workbook.addWorksheet('Baixas');
+      const headers = Object.keys(exportData[0]);
+      ws.columns = headers.map(h => ({ header: h, key: h, width: Math.max(h.length + 4, 12) }));
+
+      const thinBorder = {
+        top: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        left: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        bottom: { style: 'thin' as const, color: { argb: 'FF334155' } },
+        right: { style: 'thin' as const, color: { argb: 'FF334155' } }
+      };
+
+      const headerRow = ws.getRow(1);
+      headerRow.font = { bold: true };
+      headerRow.height = 20;
+      for (let col = 1; col <= headers.length; col++) {
+        const cell = headerRow.getCell(col);
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        cell.border = thinBorder;
+      }
+
+      const centerCols = new Set([1, 3, 4, 5, 6, 8]); // CPF, Contrato, Parcela, Vencimento, Data Baixa, Importado em
+
+      exportData.forEach(rowData => {
+        const added = ws.addRow(rowData);
+        for (let col = 1; col <= headers.length; col++) {
+          const cell = added.getCell(col);
+          cell.border = thinBorder;
+          if (col === 4) {
+            cell.numFmt = '#,##0.00';
+          }
+          cell.alignment = {
+            vertical: 'middle',
+            horizontal: centerCols.has(col) ? 'center' : 'left'
+          };
+        }
+      });
+
+      headers.forEach((h, idx) => {
+        let maxLen = h.length;
+        exportData.forEach(row => {
+          const rawVal = (row as Record<string, any>)[h];
+          let strVal = '';
+          if (rawVal !== null && rawVal !== undefined) {
+            if (idx === 3 && typeof rawVal === 'number') {
+              strVal = rawVal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            } else {
+              strVal = String(rawVal);
+            }
+          }
+          if (strVal.length > maxLen) maxLen = strVal.length;
+        });
+        ws.getColumn(idx + 1).width = Math.min(Math.max(maxLen + 4, 12), 55);
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `baixas_${new Date().toISOString().split('T')[0]}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
     } catch (err: any) {
       showAlert('Erro', 'Falha ao exportar baixas: ' + (err.message || err), 'danger');
     } finally {

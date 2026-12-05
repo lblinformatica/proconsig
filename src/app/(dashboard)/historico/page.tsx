@@ -68,7 +68,7 @@ export default function HistoricoSaldosPage() {
     let query = supabase
       .schema(DB_SCHEMA)
       .from('historico_saldos')
-      .select('*, vendas!inner(id, venda_id, grupo, operacao, codigo_operacao, contrato)', { count: 'exact' })
+      .select('*, vendas!inner(id, venda_id, grupo, operacao, codigo_operacao, contrato), usuarios(nome)', { count: 'exact' })
       .order(sField || 'created_at', { ascending: sField ? sDir === 'asc' : false })
       .range(from, to);
 
@@ -238,6 +238,8 @@ export default function HistoricoSaldosPage() {
                   const diff = h.valor_novo - h.valor_original;
                   const diffColor = diff > 0 ? 'var(--color-success)' : diff < 0 ? 'var(--color-danger)' : 'var(--color-text)';
                   const parentVenda = Array.isArray(h.vendas) ? h.vendas[0] : h.vendas;
+                  const parentUsuario = Array.isArray(h.usuarios) ? h.usuarios[0] : h.usuarios;
+                  const usuarioNome = (parentUsuario?.nome || h.usuario_nome || '-').toUpperCase();
                   const vendaId = parentVenda?.id;
 
                   return (
@@ -265,8 +267,8 @@ export default function HistoricoSaldosPage() {
                       >
                         {h.tipo_operacao}
                       </td>
-                      <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={h.usuario_nome || '-'}>
-                        {h.usuario_nome || '-'}
+                      <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={usuarioNome}>
+                        {usuarioNome}
                       </td>
                       <td style={{ textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{formatBRL(h.valor_original)}</td>
                       <td style={{ textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{formatBRL(h.valor_novo)}</td>

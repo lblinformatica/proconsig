@@ -516,41 +516,41 @@ export default function CoeficientesPage() {
                             title={item.ativo ? 'Clique para inativar' : 'Clique para ativar'}
                           >
                             {item.ativo ? (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontWeight: 700, color: 'var(--color-success)' }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-success)' }}>
                                 <Check size={12} /> Ativo
                               </span>
                             ) : (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontWeight: 700, color: 'var(--color-warning)' }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontWeight: 700, fontSize: '0.85rem', color: 'var(--color-warning)' }}>
                                 <X size={12} /> Inativo
                               </span>
                             )}
                           </button>
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-                          <button
-                            onClick={() => handleOpenEdit(item)}
-                            className="btn btn-secondary"
-                            style={{ padding: '0.4rem' }}
-                            title="Editar"
-                          >
-                            <Edit2 size={16} />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(item.id, item.prazo)}
-                            className="btn btn-secondary"
-                            style={{ padding: '0.4rem', color: 'var(--color-danger)' }}
-                            title="Excluir"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                            <button
+                              onClick={() => handleOpenEdit(item)}
+                              className="btn btn-secondary"
+                              style={{ padding: '0.4rem' }}
+                              title="Editar"
+                            >
+                              <Edit2 size={16} />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(item.id, item.prazo)}
+                              className="btn btn-secondary"
+                              style={{ padding: '0.4rem', color: 'var(--color-danger)' }}
+                              title="Excluir"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </div>
