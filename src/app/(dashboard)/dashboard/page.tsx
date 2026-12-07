@@ -165,15 +165,22 @@ export default function DashboardPage() {
         return allRows;
       };
 
-      const [salesRes, opsRes, historyRes, clientsRes, campanhaRes, allMetasRows, allVendasBaixaRows] = await Promise.all([
+      const [salesRes, opsRes, historyRes, clientsRes, campanhaRes, allMetasRows, allVendasBaixaRows, allInadimplentesRows] = await Promise.all([
         salesQuery,
         opsQuery,
         supabase.rpc('get_import_history').limit(5),
         supabase.schema(DB_SCHEMA).from('clientes').select('id', { count: 'exact', head: true }),
         supabase.schema(DB_SCHEMA).from('campanha_metas').select('dias_uteis').eq('id', 1).maybeSingle(),
         fetchMetasFromOperacoes(),
-        fetchAllRows('vendas', 'codigo_operacao, contrato, valor, status')
+        fetchAllRows('vendas', 'codigo_operacao, contrato, valor, status'),
+        fetchAllRows('inadimplentes', 'cpf')
       ]);
+
+      const inadSet = new Set<string>();
+      (allInadimplentesRows || []).forEach((item: any) => {
+        const rawCpf = String(item.cpf || '').replace(/\D/g, '');
+        if (rawCpf) inadSet.add(rawCpf);
+      });
 
       const defaultPeriodo = getCampaignPeriod(new Date());
       const diasUteisCampanha = campanhaRes.data?.dias_uteis
@@ -191,6 +198,8 @@ export default function DashboardPage() {
 
       const metasCalcBySellerCode = new Map<string, { objetivo: number; vendas: number }>();
       allMetasRows.forEach((m: any) => {
+        const rawCpf = String(m.cpf || '').replace(/\D/g, '');
+        if (rawCpf && inadSet.has(rawCpf)) return;
         const rawVend = (m.vendedor || '').trim().toUpperCase();
         if (!rawVend) return;
         const rawCode = rawVend.includes('-') ? rawVend.split('-')[0].trim() : rawVend;

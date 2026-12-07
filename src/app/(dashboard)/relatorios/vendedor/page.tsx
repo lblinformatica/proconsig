@@ -44,6 +44,7 @@ interface ContratoConfronto {
   soma_parcelas: number;
   vencimento: string;
   vendido: boolean;
+  inadimplente: boolean;
   venda_uuid?: string;
   venda_id?: string;
   data_venda?: string;
@@ -92,6 +93,7 @@ export default function RelatorioVendedorPage() {
     | 'operacao'
     | 'cpf'
     | 'nome_cliente'
+    | 'inadimplente'
     | 'valor_contrato'
     | 'parcela_valor'
     | 'qtd_parcelas'
@@ -318,6 +320,9 @@ export default function RelatorioVendedorPage() {
           (vendaMatch?.empresa_credora ? String(vendaMatch.empresa_credora).trim() : '') ||
           '-';
 
+        const rawCpfMeta = String(m.cpf || '').replace(/\D/g, '');
+        const isInadimplente = Boolean(rawCpfMeta && inadSet.has(rawCpfMeta));
+
         resultado.push({
           operacao: opKey,
           cpf: m.cpf || '-',
@@ -335,6 +340,7 @@ export default function RelatorioVendedorPage() {
           soma_parcelas: somaParcelas,
           vencimento: m.vencimento || '',
           vendido: !!vendaMatch,
+          inadimplente: isInadimplente,
           venda_uuid: vendaMatch?.id || undefined,
           venda_id: vendaMatch?.venda_id || undefined,
           data_venda: vendaMatch?.created_at || undefined,
@@ -432,25 +438,27 @@ export default function RelatorioVendedorPage() {
     });
   }, [contratos, vendedorFilter, vendedorNomeSearch, search]);
 
-  // Totais gerais dos cards
+  // Totais gerais dos cards (desconsidera CPFs inadimplentes para os valores de meta)
   const kpis = useMemo(() => {
-    const total = contratosBaseFiltrados.length;
-    const vendidos = contratosBaseFiltrados.filter(c => c.vendido).length;
+    const elegiveisMeta = contratosBaseFiltrados.filter(c => !c.inadimplente);
+    const total = elegiveisMeta.length;
+    const vendidos = elegiveisMeta.filter(c => c.vendido).length;
     const pendentes = total - vendidos;
     const percVendido = total > 0 ? (vendidos / total) * 100 : 0;
-    const somaSaldoPendente = contratosBaseFiltrados
+    const somaSaldoPendente = elegiveisMeta
       .filter(c => !c.vendido)
       .reduce((acc, c) => acc + c.soma_parcelas, 0);
 
     return { total, vendidos, pendentes, percVendido, somaSaldoPendente };
   }, [contratosBaseFiltrados]);
 
-  // Resumo agrupado por Vendedor
+  // Resumo agrupado por Vendedor (desconsidera CPFs inadimplentes para os valores de meta)
   const resumoPorVendedor = useMemo<ResumoVendedor[]>(() => {
     const map = new Map<string, ResumoVendedor>();
     let totalGeralContratos = 0;
 
     contratos.forEach(c => {
+      if (c.inadimplente) return;
       totalGeralContratos += 1;
       const key = c.vendedor_formatado;
       if (!map.has(key)) {
@@ -523,6 +531,8 @@ export default function RelatorioVendedorPage() {
           return a.cpf.localeCompare(b.cpf) * dir;
         case 'nome_cliente':
           return a.nome_cliente.localeCompare(b.nome_cliente, 'pt-BR') * dir;
+        case 'inadimplente':
+          return ((a.inadimplente ? 1 : 0) - (b.inadimplente ? 1 : 0)) * dir;
         case 'valor_contrato':
           return (a.valor_contrato - b.valor_contrato) * dir;
         case 'parcela_valor':
@@ -1102,23 +1112,24 @@ export default function RelatorioVendedorPage() {
                 }
                 .vendedor-report-table th,
                 .vendedor-report-table td {
-                  padding: 0.5rem 0.5rem !important;
-                  font-size: 0.78rem !important;
+                  padding: 0.45rem 0.3rem !important;
+                  font-size: 0.74rem !important;
                 }
               `}</style>
               <div className="table-wrapper" style={{ overflowX: 'auto' }}>
                 <table className="table vendedor-report-table">
                   <thead>
                     <tr>
-                      <SortableTh label="Situação" field="situacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="90px" />
-                      <SortableTh label="Vendedor" field="vendedor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="150px" />
-                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="85px" />
-                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="130px" />
-                      <SortableTh label="Cliente" field="nome_cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="195px" />
-                      <SortableTh label="Valor Total Contrato" field="valor_contrato" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="135px" />
-                      <SortableTh label="Parcela" field="parcela_valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="90px" />
-                      <SortableTh label="Saldo" field="soma_parcelas" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="95px" />
-                      <SortableTh label="Venda" field="data_venda" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="115px" />
+                      <SortableTh label="Situação" field="situacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="75px" />
+                      <SortableTh label="Vendedor" field="vendedor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="130px" />
+                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="75px" />
+                      <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="115px" />
+                      <SortableTh label="Cliente" field="nome_cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="160px" />
+                      <SortableTh label="Inadimplente" field="inadimplente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="85px" />
+                      <SortableTh label="Valor Total Contrato" field="valor_contrato" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="115px" />
+                      <SortableTh label="Parcela" field="parcela_valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="80px" />
+                      <SortableTh label="Saldo" field="soma_parcelas" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="85px" />
+                      <SortableTh label="Venda" field="data_venda" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="100px" />
                     </tr>
                   </thead>
                   <tbody>
@@ -1158,7 +1169,7 @@ export default function RelatorioVendedorPage() {
                         <td
                           style={{
                             fontWeight: 600,
-                            maxWidth: '150px',
+                            maxWidth: '130px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis'
@@ -1196,7 +1207,7 @@ export default function RelatorioVendedorPage() {
                         <td
                           style={{
                             fontWeight: 500,
-                            maxWidth: '210px',
+                            maxWidth: '160px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis'
@@ -1204,6 +1215,16 @@ export default function RelatorioVendedorPage() {
                           title={item.nome_cliente}
                         >
                           {item.nome_cliente}
+                        </td>
+                        <td
+                          style={{
+                            textAlign: 'center',
+                            whiteSpace: 'nowrap',
+                            fontWeight: 700,
+                            color: item.inadimplente ? 'var(--color-danger)' : 'var(--color-text-muted)'
+                          }}
+                        >
+                          {item.inadimplente ? 'Sim' : 'Não'}
                         </td>
                         <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>
                           R$ {item.valor_contrato.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

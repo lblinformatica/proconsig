@@ -98,6 +98,7 @@ interface PainelVendedorRow {
 
 export default function MetasPage() {
   const [allMetasElegiveis, setAllMetasElegiveis] = useState<MetaElegivel[]>([]);
+  const [inadimplentesCpfs, setInadimplentesCpfs] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [vendedoresMap, setVendedoresMap] = useState<Record<string, string>>({});
@@ -155,7 +156,7 @@ export default function MetasPage() {
       setLoading(true);
       setPainelLoading(true);
       try {
-        const [{ data: { session } }, vendedoresRes, elegiveis, campRes, vendasAll] = await Promise.all([
+        const [{ data: { session } }, vendedoresRes, elegiveis, campRes, vendasAll, inadimplentesAll] = await Promise.all([
           supabase.auth.getSession(),
           supabase
             .schema(DB_SCHEMA)
@@ -169,7 +170,8 @@ export default function MetasPage() {
             .select('data_inicial, data_final, dias_uteis')
             .eq('id', 1)
             .maybeSingle(),
-          fetchAllRows('vendas', 'codigo_operacao, contrato, carteira, valor, status, created_at')
+          fetchAllRows('vendas', 'codigo_operacao, contrato, carteira, valor, status, created_at'),
+          fetchAllRows('inadimplentes', 'cpf')
         ]);
 
         if (!active) return;
@@ -209,6 +211,12 @@ export default function MetasPage() {
         setIsAdmin(adminFlag);
         setAllMetasElegiveis(elegiveis);
         setAllVendasPainel(vendasAll || []);
+        const inadSet = new Set<string>();
+        (inadimplentesAll || []).forEach((item: any) => {
+          const rawCpf = String(item.cpf || '').replace(/\D/g, '');
+          if (rawCpf) inadSet.add(rawCpf);
+        });
+        setInadimplentesCpfs(inadSet);
       } catch (error) {
         console.error('Erro ao carregar dados iniciais de metas:', error);
       } finally {
@@ -432,6 +440,8 @@ export default function MetasPage() {
 
     const map = new Map<string, PainelVendedorRow>();
     allMetasElegiveis.forEach((m: any) => {
+      const rawCpf = String(m.cpf || '').replace(/\D/g, '');
+      if (rawCpf && inadimplentesCpfs.has(rawCpf)) return;
       const vendedorLabel = resolveVendedorLabel(m.vendedor || '');
       const valorObjetivo = parseNumericValue(m.contrato);
       const opKey = m.operacao ? String(m.operacao).trim() : '';
@@ -452,7 +462,7 @@ export default function MetasPage() {
     });
 
     return Array.from(map.values()).sort((a, b) => a.vendedor.localeCompare(b.vendedor, 'pt-BR'));
-  }, [isAdmin, vendedoresList, vendedoresMap, allMetasElegiveis, allVendasPainel, campanhaInicio, campanhaFim]);
+  }, [isAdmin, vendedoresList, vendedoresMap, allMetasElegiveis, allVendasPainel, campanhaInicio, campanhaFim, inadimplentesCpfs]);
 
   const handleSaveCampanha = async () => {
     if (!campanhaInicio || !campanhaFim) {
