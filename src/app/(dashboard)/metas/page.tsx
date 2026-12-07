@@ -991,7 +991,12 @@ export default function MetasPage() {
                               {painelCalculado.totalRestam.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                             </td>
                             <td style={{ textAlign: 'center' }}>
-                              {painelCalculado.percAtingido.toFixed(2).replace('.', ',')}%
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', justifyContent: 'center' }}>
+                                <div style={{ flex: 1, minWidth: '60px' }} />
+                                <span style={{ fontWeight: 700, minWidth: '52px', textAlign: 'right' }}>
+                                  {painelCalculado.percAtingido.toFixed(2).replace('.', ',')}%
+                                </span>
+                              </div>
                             </td>
                             <td style={{ textAlign: 'right', color: 'var(--color-primary)' }}>
                               {painelCalculado.totalObjetivoDiario.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
