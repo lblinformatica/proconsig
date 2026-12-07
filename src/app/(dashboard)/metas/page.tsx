@@ -419,39 +419,36 @@ export default function MetasPage() {
       return found ? `${found.codigo} - ${found.nome}` : rawVendedor.trim();
     };
 
-    // Soma todas as vendas pagas para a carteira dentro do período da campanha
-    const carteiraAgg = new Map<string, number>();
+    // Mapeia vendas pagas por número de operação/contrato para confrontar com as metas elegíveis
+    const vendasPorOperacao = new Map<string, any>();
     allVendasPainel.forEach((v: any) => {
       const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
-      const hasContrato = Boolean(
-        (v.contrato && String(v.contrato).trim() !== '') ||
-        (v.codigo_operacao && String(v.codigo_operacao).trim() !== '')
-      );
-      if (!isPago || !hasContrato || !v.carteira) return;
-
-      if (v.created_at) {
-        const t = new Date(v.created_at).getTime();
-        if (t < startTime || t > endTime) return;
-      }
-
-      const carteiraLabel = resolveVendedorLabel(String(v.carteira));
-      carteiraAgg.set(carteiraLabel, (carteiraAgg.get(carteiraLabel) || 0) + parseNumericValue(v.valor));
+      if (!isPago) return;
+      const codOp = v.codigo_operacao ? String(v.codigo_operacao).trim() : '';
+      const numContrato = v.contrato ? String(v.contrato).trim() : '';
+      if (codOp) vendasPorOperacao.set(codOp, v);
+      if (numContrato && !vendasPorOperacao.has(numContrato)) vendasPorOperacao.set(numContrato, v);
     });
 
     const map = new Map<string, PainelVendedorRow>();
     allMetasElegiveis.forEach((m: any) => {
       const vendedorLabel = resolveVendedorLabel(m.vendedor || '');
       const valorObjetivo = parseNumericValue(m.contrato);
+      const opKey = m.operacao ? String(m.operacao).trim() : '';
+      const vendaMatch = opKey ? vendasPorOperacao.get(opKey) : undefined;
 
       if (!map.has(vendedorLabel)) {
         map.set(vendedorLabel, {
           vendedor: vendedorLabel,
           objetivo: 0,
-          vendas: carteiraAgg.get(vendedorLabel) || 0
+          vendas: 0
         });
       }
       const row = map.get(vendedorLabel)!;
       row.objetivo += valorObjetivo;
+      if (vendaMatch) {
+        row.vendas += valorObjetivo;
+      }
     });
 
     return Array.from(map.values()).sort((a, b) => a.vendedor.localeCompare(b.vendedor, 'pt-BR'));

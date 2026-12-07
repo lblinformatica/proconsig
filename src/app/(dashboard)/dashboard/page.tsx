@@ -209,7 +209,7 @@ export default function DashboardPage() {
         const valorObjetivo = Number(m.contrato) || 0;
         const opKey = m.operacao ? String(m.operacao).trim() : '';
         const vendaMatch = opKey ? vendasBaixaMap.get(opKey) : undefined;
-        const valorVenda = vendaMatch ? (Number(vendaMatch.valor) || valorObjetivo) : 0;
+        const valorVenda = vendaMatch ? valorObjetivo : 0;
 
         if (!metasCalcBySellerCode.has(codeKey)) {
           metasCalcBySellerCode.set(codeKey, { objetivo: 0, vendas: 0 });

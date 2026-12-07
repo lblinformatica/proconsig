@@ -75,6 +75,7 @@ export default function RelatorioVendedorPage() {
   const [vendedores, setVendedores] = useState<any[]>([]);
   const [userNivel, setUserNivel] = useState<string>('operacional');
   const [vendasCarteiraMap, setVendasCarteiraMap] = useState<Record<string, { qtd: number; valor: number }>>({});
+  const [inadimplentesCpfs, setInadimplentesCpfs] = useState<Set<string>>(new Set());
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Filters
@@ -216,16 +217,24 @@ export default function RelatorioVendedorPage() {
         return { formatted: clean, codigo: clean };
       };
 
-      // 2. Buscar todas as metas (derivadas de operacoes + coeficientes), todas as vendas, contas e campanha
-      const [allMetas, allVendas, campRes, contasRes] = await Promise.all([
+      // 2. Buscar todas as metas (derivadas de operacoes + coeficientes), todas as vendas, contas, inadimplentes e campanha
+      const [allMetas, allVendas, campRes, contasRes, allInadimplentes] = await Promise.all([
         fetchMetasFromOperacoes(),
         fetchAllRows(
           'vendas',
           'id, venda_id, cpf, codigo_operacao, contrato, operacao, corretor, carteira, valor, abat, status, created_at, empresa_ativacao, empresa_credora, conta_ativacao, grupo'
         ),
         supabase.schema(DB_SCHEMA).from('campanha_metas').select('data_inicial, data_final').eq('id', 1).maybeSingle(),
-        supabase.schema(DB_SCHEMA).from('contas').select('grupo, conta_ativacao, empresa_ativacao, empresa_credora')
+        supabase.schema(DB_SCHEMA).from('contas').select('grupo, conta_ativacao, empresa_ativacao, empresa_credora'),
+        fetchAllRows('inadimplentes', 'cpf')
       ]);
+
+      const inadSet = new Set<string>();
+      (allInadimplentes || []).forEach((item: any) => {
+        const rawCpf = String(item.cpf || '').replace(/\D/g, '');
+        if (rawCpf) inadSet.add(rawCpf);
+      });
+      setInadimplentesCpfs(inadSet);
 
       const contasByGroupAndNum = new Map<string, { empresa_ativacao: string; empresa_credora: string }>();
       const contasByNum = new Map<string, { empresa_ativacao: string; empresa_credora: string }>();
@@ -464,35 +473,37 @@ export default function RelatorioVendedorPage() {
       item.valor_total += c.valor_contrato;
       if (c.vendido) {
         item.vendidos += 1;
+        item.valor_vendido += c.valor_contrato;
       } else {
         item.pendentes += 1;
+        item.valor_pendente += c.valor_contrato;
         item.saldo_parcelas_pendentes += c.soma_parcelas;
       }
     });
 
-    const list = Array.from(map.values()).map(item => {
-      const valorVendido = vendasCarteiraMap[item.vendedor]?.valor || 0;
-      return {
-        ...item,
-        valor_vendido: valorVendido,
-        valor_pendente: item.valor_total - valorVendido,
-        perc_total_geral: totalGeralContratos > 0 ? (item.total_contratos / totalGeralContratos) * 100 : 0,
-        perc_concluido: item.total_contratos > 0 ? (item.vendidos / item.total_contratos) * 100 : 0,
-        perc_pendente: item.total_contratos > 0 ? (item.pendentes / item.total_contratos) * 100 : 0
-      };
-    });
+    const list = Array.from(map.values()).map(item => ({
+      ...item,
+      perc_total_geral: totalGeralContratos > 0 ? (item.total_contratos / totalGeralContratos) * 100 : 0,
+      perc_concluido: item.total_contratos > 0 ? (item.vendidos / item.total_contratos) * 100 : 0,
+      perc_pendente: item.total_contratos > 0 ? (item.pendentes / item.total_contratos) * 100 : 0
+    }));
 
     const filteredList = vendedorNomeSearch.trim()
       ? list.filter(item => item.vendedor.toLowerCase().includes(vendedorNomeSearch.trim().toLowerCase()))
       : list;
 
     return filteredList.sort((a, b) => a.vendedor.localeCompare(b.vendedor));
-  }, [contratos, vendedorNomeSearch, vendasCarteiraMap]);
+  }, [contratos, vendedorNomeSearch]);
 
   // Lista final aplicando o filtro de Situação (Falta Vender / Já Vendidos / Todos) e ordenação
   const contratosExibidos = useMemo(() => {
     const filtered = contratosBaseFiltrados.filter(c => {
-      if (situacaoFilter === 'pendentes') return !c.vendido;
+      if (situacaoFilter === 'pendentes') {
+        if (c.vendido) return false;
+        const rawCpf = String(c.cpf || '').replace(/\D/g, '');
+        if (rawCpf && inadimplentesCpfs.has(rawCpf)) return false;
+        return true;
+      }
       if (situacaoFilter === 'vendidos') return c.vendido;
       return true;
     });
@@ -529,7 +540,7 @@ export default function RelatorioVendedorPage() {
           return 0;
       }
     });
-  }, [contratosBaseFiltrados, situacaoFilter, sortField, sortDirection]);
+  }, [contratosBaseFiltrados, situacaoFilter, sortField, sortDirection, inadimplentesCpfs]);
 
   // Resetar página quando filtros mudam
   useEffect(() => {
