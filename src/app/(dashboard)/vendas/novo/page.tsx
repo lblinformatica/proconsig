@@ -8,6 +8,7 @@ import { ArrowLeft, CheckCircle2, Search, AlertTriangle, UserPlus, Info, ListFil
 import { validateCPF, formatCPF, formatAgencia } from '@/lib/cpf';
 import { formatGrupoLabel } from '@/lib/formatters';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { ContasAtivacaoModal } from '@/components/ContasAtivacaoModal';
 import { getMinParcelasRefinByCoef } from '@/lib/coeficientes';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -30,6 +31,7 @@ export default function NovaVenda() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
+  const [contasModalOpen, setContasModalOpen] = useState(false);
   const [error, setError] = useState('');
   const [duplicateModal, setDuplicateModal] = useState(false);
   const [alertModal, setAlertModal] = useState<{ show: boolean, title: string, message: string }>({ show: false, title: '', message: '' });
@@ -1290,7 +1292,23 @@ export default function NovaVenda() {
                         <div className="card" style={{ padding: '0.5rem', textAlign: 'center', border: '1px solid var(--color-border)' }}><span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>Saldo Bruto</span><div style={{ fontSize: '1rem', fontWeight: 700 }}>R$ {totaisRefin.bruto.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>
                         <div className="card" style={{ padding: '0.5rem', textAlign: 'center', border: '1px solid var(--color-border)' }}><span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>Saldo Líquido</span><div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--color-success)' }}>R$ {totaisRefin.liquido.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>
                       </div>
-                    </>
+                      <ContasAtivacaoModal
+        isOpen={contasModalOpen}
+        grupoSelecionado={form.grupo}
+        onClose={() => setContasModalOpen(false)}
+        onSelect={(conta) => {
+          const grupoLocked = form.operacao === 'REFIN' && !!form.codigo_operacao && !!form.grupo;
+          setForm(f => ({
+            ...f,
+            grupo: grupoLocked ? f.grupo : String(conta.grupo),
+            conta_ativacao: String(conta.conta_ativacao),
+            empresa_ativacao: conta.empresa_ativacao || '',
+            empresa_credora: conta.empresa_credora || ''
+          }));
+          setContasModalOpen(false);
+        }}
+      />
+    </>
                   )}
                 </div>
               ) : null}
@@ -1399,15 +1417,33 @@ export default function NovaVenda() {
                   </div>
                   <div>
                     <label style={fs}>Conta Ativação</label>
-                    <input
-                      name="conta_ativacao"
-                      type="text"
-                      value={form.conta_ativacao}
-                      onChange={handleChange}
-                      onBlur={(e) => buscarEmpresasPorGrupoEConta(form.grupo, e.target.value)}
-                      required
-                      style={{ width: '100%' }}
-                    />
+                    <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                      <input
+                        name="conta_ativacao"
+                        type="text"
+                        value={form.conta_ativacao}
+                        onChange={handleChange}
+                        onBlur={(e) => buscarEmpresasPorGrupoEConta(form.grupo, e.target.value)}
+                        required
+                        style={{ flex: 1, minWidth: 0 }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => setContasModalOpen(true)}
+                        title="Pesquisar Contas de Ativação"
+                        style={{
+                          padding: '0 0.65rem',
+                          height: '38px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
+                        }}
+                      >
+                        <Search size={16} />
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label style={fs}>Empresa Ativação</label>
@@ -1580,6 +1616,22 @@ export default function NovaVenda() {
           </div>
         </div>
       )}
+      <ContasAtivacaoModal
+        isOpen={contasModalOpen}
+        grupoSelecionado={form.grupo}
+        onClose={() => setContasModalOpen(false)}
+        onSelect={(conta) => {
+          const grupoLocked = form.operacao === 'REFIN' && !!form.codigo_operacao && !!form.grupo;
+          setForm(f => ({
+            ...f,
+            grupo: grupoLocked ? f.grupo : String(conta.grupo),
+            conta_ativacao: String(conta.conta_ativacao),
+            empresa_ativacao: conta.empresa_ativacao || '',
+            empresa_credora: conta.empresa_credora || ''
+          }));
+          setContasModalOpen(false);
+        }}
+      />
     </>
   );
 }

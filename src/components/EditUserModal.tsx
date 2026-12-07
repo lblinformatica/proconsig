@@ -45,7 +45,7 @@ export function EditUserModal({ isOpen, user, onClose, onSuccess }: EditUserModa
     if (user) {
       setNome(user.nome);
       setConta(user.conta || '');
-      setEmail(user.email);
+      setEmail((user.email || '').toLowerCase());
       setNivel(user.nivel || 'operacional');
       setVendedorVinculado(user.vendedor_vinculado || '');
       setGrupos(user.grupos_permitidos ? user.grupos_permitidos.join(', ') : '');
@@ -66,7 +66,7 @@ export function EditUserModal({ isOpen, user, onClose, onSuccess }: EditUserModa
     const res = await adminUpdateUser(user.id, { 
       nome, 
       conta, 
-      email, 
+      email: email.trim().toLowerCase(), 
       nivel, 
       grupos_permitidos: gruposArray,
       vendedor_vinculado: canLinkVendedor ? (vendedorVinculado || null) : null
@@ -119,7 +119,7 @@ export function EditUserModal({ isOpen, user, onClose, onSuccess }: EditUserModa
           </div>
           <div style={{ marginBottom: '0.75rem' }}>
             <label style={{ fontSize: '0.82rem' }}>E-mail</label>
-            <input type="email" value={email} onChange={e => setEmail(e.target.value.toUpperCase())} style={{ fontSize: '0.85rem' }} required />
+            <input type="email" value={email} onChange={e => setEmail(e.target.value.toLowerCase())} style={{ fontSize: '0.85rem' }} required />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', alignItems: 'end', marginBottom: '0.75rem' }}>
             <div>
