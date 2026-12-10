@@ -161,6 +161,7 @@ export default function NovaVendaLote() {
   const [searchInitiated, setSearchInitiated] = useState(false);
   const [operacoesDisponiveis, setOperacoesDisponiveis] = useState<any[]>([]);
   const [selectedOpIds, setSelectedOpIds] = useState<number[]>([]);
+  const [selectedZeroContratos, setSelectedZeroContratos] = useState<string[]>([]);
   const [expandedContratos, setExpandedContratos] = useState<string[]>([]);
   const [baixasCliente, setBaixasCliente] = useState<any[]>([]);
   const [hasOperationsButAllSold, setHasOperationsButAllSold] = useState(false);
@@ -278,6 +279,7 @@ export default function NovaVendaLote() {
     setSearchInitiated(false);
     setOperacoesDisponiveis([]);
     setSelectedOpIds([]);
+    setSelectedZeroContratos([]);
     setExpandedContratos([]);
     setObservacoesContratos({});
     setManualObsFlags({});
@@ -375,6 +377,7 @@ export default function NovaVendaLote() {
     setError('');
     setClientFound(null);
     setSelectedOpIds([]);
+    setSelectedZeroContratos([]);
     setExpandedContratos([]);
     setObservacoesContratos({});
     setManualObsFlags({});
@@ -606,10 +609,12 @@ export default function NovaVendaLote() {
     return result.sort((a, b) => Number(a.operacao) - Number(b.operacao));
   }, [operacoesDisponiveis, baixasCliente, selectedOpIds, coeficientesList, contasMap]);
 
-  // Contratos que possuem ao menos 1 parcela selecionada
+  // Contratos que possuem ao menos 1 parcela selecionada ou são Parcela Zero selecionados
   const contratosSelecionados = useMemo(() => {
-    return contratosAgrupados.filter(c => c.parcelasSelecionadas.length > 0);
-  }, [contratosAgrupados]);
+    return contratosAgrupados.filter(
+      c => c.parcelasSelecionadas.length > 0 || (c.semParcelas && selectedZeroContratos.includes(c.operacao))
+    );
+  }, [contratosAgrupados, selectedZeroContratos]);
 
   // Totais gerais das parcelas selecionadas no lote
   const totaisLote = useMemo(() => {
@@ -636,18 +641,29 @@ export default function NovaVendaLote() {
 
   // Todas as parcelas abertas de todos os contratos elegíveis para refin
   const allOpenIds = useMemo(() => {
-    return contratosAgrupados.filter(c => c.elegivelRefin).flatMap(c => c.parcelasAbertas.map(p => p.id));
+    return contratosAgrupados.filter(c => c.elegivelRefin && !c.semParcelas).flatMap(c => c.parcelasAbertas.map(p => p.id));
+  }, [contratosAgrupados]);
+
+  const allEligibleZeroOps = useMemo(() => {
+    return contratosAgrupados.filter(c => c.elegivelRefin && c.semParcelas).map(c => c.operacao);
   }, [contratosAgrupados]);
 
   const isAllGlobalSelected = useMemo(() => {
-    return allOpenIds.length > 0 && allOpenIds.every(id => selectedOpIds.includes(id));
-  }, [allOpenIds, selectedOpIds]);
+    const hasAny = allOpenIds.length > 0 || allEligibleZeroOps.length > 0;
+    if (!hasAny) return false;
+    return (
+      allOpenIds.every(id => selectedOpIds.includes(id)) &&
+      allEligibleZeroOps.every(op => selectedZeroContratos.includes(op))
+    );
+  }, [allOpenIds, allEligibleZeroOps, selectedOpIds, selectedZeroContratos]);
 
   const handleToggleAllGlobal = () => {
     if (isAllGlobalSelected) {
       setSelectedOpIds([]);
+      setSelectedZeroContratos([]);
     } else {
       setSelectedOpIds(allOpenIds);
+      setSelectedZeroContratos(allEligibleZeroOps);
       const contratosExcedidos = contratosAgrupados.filter(c => {
         const minParcelas = getMinParcelasRefinByCoef(c.coef, coeficientesList);
         return minParcelas !== null && minParcelas > 0 && c.parcelasAbertas.length > minParcelas;
@@ -665,8 +681,18 @@ export default function NovaVendaLote() {
   };
 
   const handleToggleContrato = (contrato: ContratoAgrupado) => {
+    if (!contrato.elegivelRefin) return;
+    if (contrato.semParcelas) {
+      setSelectedZeroContratos(prev =>
+        prev.includes(contrato.operacao)
+          ? prev.filter(op => op !== contrato.operacao)
+          : [...prev, contrato.operacao]
+      );
+      return;
+    }
+
     const openIds = contrato.parcelasAbertas.map(p => p.id);
-    if (openIds.length === 0 || !contrato.elegivelRefin) return;
+    if (openIds.length === 0) return;
 
     const allContractSelected = openIds.every(id => selectedOpIds.includes(id));
     if (allContractSelected) {
@@ -866,8 +892,8 @@ export default function NovaVendaLote() {
       parcela: fmt(totaisLote.somaParcelasBase),
       coef: coefStr,
       prazo: prazoStr,
-      inicio_mes: mes,
-      inicio_ano: ano,
+      inicio_mes: mes || f.inicio_mes,
+      inicio_ano: ano || f.inicio_ano,
       grupo: f.grupo || grupoOp,
       conta_ativacao: f.conta_ativacao || contaOp
     }));
@@ -971,6 +997,9 @@ export default function NovaVendaLote() {
     }
 
     if (contratosSelecionados.length === 0) {
+      if (contratosAgrupados.some(c => c.semParcelas)) {
+        return showAlert('Nenhum Contrato Selecionado', 'Por favor, selecione ao menos um contrato no grid antes de gravar.');
+      }
       return showAlert('Nenhuma Parcela Selecionada', 'Por favor, selecione ao menos um contrato/parcela no grid antes de gravar.');
     }
 
@@ -1412,7 +1441,7 @@ export default function NovaVendaLote() {
                                 type="checkbox"
                                 checked={isAllGlobalSelected}
                                 onChange={handleToggleAllGlobal}
-                                disabled={allOpenIds.length === 0}
+                                disabled={allOpenIds.length === 0 && allEligibleZeroOps.length === 0}
                                 style={{ cursor: 'pointer', verticalAlign: 'middle' }}
                               />
                             </th>
@@ -1454,9 +1483,15 @@ export default function NovaVendaLote() {
                           {contratosAgrupados.map(c => {
                             const isExpanded = expandedContratos.includes(c.operacao);
                             const openIds = c.parcelasAbertas.map(p => p.id);
-                            const isContractAllSelected = openIds.length > 0 && openIds.every(id => selectedOpIds.includes(id));
+                            const isContractAllSelected = c.semParcelas
+                              ? selectedZeroContratos.includes(c.operacao)
+                              : (openIds.length > 0 && openIds.every(id => selectedOpIds.includes(id)));
                             const isContractPartiallySelected =
-                              c.parcelasSelecionadas.length > 0 && !isContractAllSelected;
+                              !c.semParcelas && c.parcelasSelecionadas.length > 0 && !isContractAllSelected;
+                            const isRowSelected = c.semParcelas
+                              ? selectedZeroContratos.includes(c.operacao)
+                              : c.parcelasSelecionadas.length > 0;
+                            const isRowDisabled = (!c.semParcelas && openIds.length === 0) || !c.elegivelRefin;
 
                             const exibirBruto =
                               c.parcelasSelecionadas.length > 0 ? c.somaBrutaSelecionada : c.somaBrutaAberta;
@@ -1467,10 +1502,9 @@ export default function NovaVendaLote() {
                               <Fragment key={c.operacao}>
                                 <tr
                                   style={{
-                                    backgroundColor:
-                                      c.parcelasSelecionadas.length > 0
-                                        ? 'rgba(79, 70, 229, 0.08)'
-                                        : 'transparent',
+                                    backgroundColor: isRowSelected
+                                      ? 'rgba(79, 70, 229, 0.08)'
+                                      : 'transparent',
                                     transition: 'background-color 0.15s ease'
                                   }}
                                 >
@@ -1481,10 +1515,10 @@ export default function NovaVendaLote() {
                                       ref={el => {
                                         if (el) el.indeterminate = isContractPartiallySelected;
                                       }}
-                                      disabled={c.semParcelas || openIds.length === 0 || !c.elegivelRefin}
+                                      disabled={isRowDisabled}
                                       title={!c.elegivelRefin ? c.motivoInelegivel : undefined}
                                       onChange={() => handleToggleContrato(c)}
-                                      style={{ cursor: c.semParcelas || openIds.length === 0 || !c.elegivelRefin ? 'not-allowed' : 'pointer', verticalAlign: 'middle' }}
+                                      style={{ cursor: isRowDisabled ? 'not-allowed' : 'pointer', verticalAlign: 'middle' }}
                                     />
                                   </td>
                                   <td style={{ padding: '0.55rem 0.5rem', textAlign: 'center' }}>
@@ -1724,49 +1758,53 @@ export default function NovaVendaLote() {
                                           />
                                         </div>
 
-                                        <div style={{ width: '110px' }}>
-                                          <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-primary)', display: 'block', marginBottom: '0.35rem' }}>
-                                            Mês
-                                          </label>
-                                          <select
-                                            value={getInicioContrato(c).mes}
-                                            onChange={e => handleInicioContratoChange(c.operacao, 'mes', e.target.value)}
-                                            style={{
-                                              width: '100%',
-                                              padding: '0.45rem 0.5rem',
-                                              fontSize: '0.82rem',
-                                              borderRadius: '6px',
-                                              border: '1px solid var(--color-border)',
-                                              backgroundColor: 'var(--color-bg-surface)',
-                                              color: 'var(--color-text-main, #333)'
-                                            }}
-                                          >
-                                            <option value="">--</option>
-                                            {['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map(m => (
-                                              <option key={m} value={m}>{m}</option>
-                                            ))}
-                                          </select>
-                                        </div>
+                                        {!c.semParcelas && (
+                                          <>
+                                            <div style={{ width: '110px' }}>
+                                              <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-primary)', display: 'block', marginBottom: '0.35rem' }}>
+                                                Mês
+                                              </label>
+                                              <select
+                                                value={getInicioContrato(c).mes}
+                                                onChange={e => handleInicioContratoChange(c.operacao, 'mes', e.target.value)}
+                                                style={{
+                                                  width: '100%',
+                                                  padding: '0.45rem 0.5rem',
+                                                  fontSize: '0.82rem',
+                                                  borderRadius: '6px',
+                                                  border: '1px solid var(--color-border)',
+                                                  backgroundColor: 'var(--color-bg-surface)',
+                                                  color: 'var(--color-text-main, #333)'
+                                                }}
+                                              >
+                                                <option value="">--</option>
+                                                {['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map(m => (
+                                                  <option key={m} value={m}>{m}</option>
+                                                ))}
+                                              </select>
+                                            </div>
 
-                                        <div style={{ width: '120px' }}>
-                                          <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-primary)', display: 'block', marginBottom: '0.35rem' }}>
-                                            Ano
-                                          </label>
-                                          <input
-                                            type="number"
-                                            value={getInicioContrato(c).ano}
-                                            onChange={e => handleInicioContratoChange(c.operacao, 'ano', e.target.value)}
-                                            style={{
-                                              width: '100%',
-                                              padding: '0.45rem 0.5rem',
-                                              fontSize: '0.82rem',
-                                              borderRadius: '6px',
-                                              border: '1px solid var(--color-border)',
-                                              backgroundColor: 'var(--color-bg-surface)',
-                                              color: 'var(--color-text-main, #333)'
-                                            }}
-                                          />
-                                        </div>
+                                            <div style={{ width: '120px' }}>
+                                              <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--color-primary)', display: 'block', marginBottom: '0.35rem' }}>
+                                                Ano
+                                              </label>
+                                              <input
+                                                type="number"
+                                                value={getInicioContrato(c).ano}
+                                                onChange={e => handleInicioContratoChange(c.operacao, 'ano', e.target.value)}
+                                                style={{
+                                                  width: '100%',
+                                                  padding: '0.45rem 0.5rem',
+                                                  fontSize: '0.82rem',
+                                                  borderRadius: '6px',
+                                                  border: '1px solid var(--color-border)',
+                                                  backgroundColor: 'var(--color-bg-surface)',
+                                                  color: 'var(--color-text-main, #333)'
+                                                }}
+                                              />
+                                            </div>
+                                          </>
+                                        )}
                                       </div>
                                     </td>
                                   </tr>
@@ -1977,6 +2015,52 @@ export default function NovaVendaLote() {
                   </div>
                 )}
               </div>
+
+              {/* ATIVAÇÃO, CONTRATO E LOTE (SOMENTE QUANDO HOUVER CONTRATOS PARCELA ZERO) */}
+              {contratosAgrupados.some(c => c.semParcelas) && (
+                <div className="card" style={{ marginBottom: '1rem' }}>
+                  <legend style={ls}>Ativação</legend>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
+                    <div>
+                      <label style={fs}>Dia Útil Adicional</label>
+                      <input
+                        name="dia_util"
+                        type="text"
+                        value={form.dia_util}
+                        onChange={handleChange}
+                        required={contratosSelecionados.some(c => c.semParcelas)}
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={fs}>Mês</label>
+                      <select
+                        name="inicio_mes"
+                        value={form.inicio_mes}
+                        onChange={handleChange}
+                        required={contratosSelecionados.some(c => c.semParcelas)}
+                        style={{ width: '100%' }}
+                      >
+                        <option value="">--</option>
+                        {['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map(m => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label style={fs}>Ano</label>
+                      <input
+                        name="inicio_ano"
+                        type="number"
+                        value={form.inicio_ano}
+                        onChange={handleChange}
+                        required={contratosSelecionados.some(c => c.semParcelas)}
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginBottom: '2rem' }}>
                 <Link href="/vendas?tipo=lote" className="btn btn-secondary">

@@ -357,10 +357,10 @@ export default function RelatorioVendedorPage() {
         return Number(b.operacao) - Number(a.operacao);
       });
 
-      // Filtrar pelo vendedor vinculado caso o usuário não seja admin
+      // Filtrar pelo vendedor vinculado caso o usuário seja financeiro, vendedor ou operacional
       let resultadoFinal = resultado;
-      if (userNivel !== 'admin') {
-        if (userVendedorVinculado) {
+      if (userNivel === 'financeiro' || userNivel === 'vendedor') {
+        if (userVendedorVinculado && userVendedorVinculado.trim() !== '') {
           const codTarget = userVendedorVinculado.trim().toUpperCase();
           const vendObj = vendList.find((v: any) => v.codigo.trim().toUpperCase() === codTarget);
           const formattedTarget = vendObj ? `${vendObj.codigo} - ${vendObj.nome}` : codTarget;
@@ -369,26 +369,28 @@ export default function RelatorioVendedorPage() {
           resultadoFinal = resultado.filter(
             item => item.vendedor_codigo.trim().toUpperCase() === codTarget
           );
-        } else if (userNivel === 'vendedor') {
+        } else {
+          setLockedVendedor(null);
+          resultadoFinal = [];
+          setModalAlert({
+            isOpen: true,
+            title: 'Vendedor não vinculado',
+            message: 'Falta vincular um vendedor ao seu usuário. Solicite ao administrador que realize o vínculo no cadastro de usuários.',
+            type: 'danger'
+          });
+        }
+      } else if (userNivel !== 'admin') {
+        if (userVendedorVinculado && userVendedorVinculado.trim() !== '') {
+          const codTarget = userVendedorVinculado.trim().toUpperCase();
+          const vendObj = vendList.find((v: any) => v.codigo.trim().toUpperCase() === codTarget);
+          const formattedTarget = vendObj ? `${vendObj.codigo} - ${vendObj.nome}` : codTarget;
+          setLockedVendedor(formattedTarget);
+          setVendedorFilter(formattedTarget);
           resultadoFinal = resultado.filter(
-            item =>
-              item.vendedor_codigo.trim().toUpperCase() === userConta.trim().toUpperCase() ||
-              item.vendedor_formatado.toUpperCase().includes(userNome.trim().toUpperCase())
+            item => item.vendedor_codigo.trim().toUpperCase() === codTarget
           );
-          const matchedVend =
-            resultadoFinal[0]?.vendedor_formatado ||
-            (() => {
-              const vObj = vendList.find(
-                (v: any) =>
-                  v.codigo.trim().toUpperCase() === userConta.trim().toUpperCase() ||
-                  v.nome.trim().toUpperCase() === userNome.trim().toUpperCase()
-              );
-              return vObj ? `${vObj.codigo} - ${vObj.nome}` : '';
-            })();
-          if (matchedVend) {
-            setLockedVendedor(matchedVend);
-            setVendedorFilter(matchedVend);
-          }
+        } else {
+          setLockedVendedor(null);
         }
       } else {
         setLockedVendedor(null);

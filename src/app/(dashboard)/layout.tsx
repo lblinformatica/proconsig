@@ -223,19 +223,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (nivel === 'admin') return;
 
     if (nivel === 'operacional') {
-      const allowed = ['/clientes', '/vendas', '/relatorios', '/solicitacoes', '/contas', ...(userProfile.vendedor_vinculado ? ['/dashboard'] : [])];
+      const allowed = ['/clientes', '/vendas', '/solicitacoes', ...(userProfile.vendedor_vinculado ? ['/dashboard'] : [])];
       const isAllowed = allowed.some(path => pathname.startsWith(path));
       if (!isAllowed) {
         router.push('/vendas');
       }
     } else if (nivel === 'financeiro') {
-      const allowed = ['/clientes', '/vendas', '/relatorios', '/contas', ...(userProfile.vendedor_vinculado ? ['/dashboard'] : [])];
+      const allowed = ['/clientes', '/vendas', '/relatorios', ...(userProfile.vendedor_vinculado ? ['/dashboard'] : [])];
       const isAllowed = allowed.some(path => pathname.startsWith(path));
       if (!isAllowed) {
         router.push('/relatorios');
       }
     } else if (nivel === 'vendedor') {
-      const allowed = ['/dashboard', '/vendas', '/clientes', '/contas', '/relatorios/vendedor'];
+      const allowed = ['/dashboard', '/vendas', '/clientes', '/relatorios/vendedor'];
       const isAllowed = allowed.some(path => pathname.startsWith(path) || pathname === '/');
       if (!isAllowed) {
         router.push('/vendas');
@@ -558,8 +558,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </Link>
           )}
 
-          {/* Relatórios: Visible to Admin, Operacional, Financeiro, Vendedor */}
-          {(userProfile?.nivel === 'admin' || userProfile?.nivel === 'operacional' || userProfile?.nivel === 'financeiro' || userProfile?.nivel === 'vendedor') && (
+          {/* Relatórios: Visible to Admin, Financeiro, Vendedor */}
+          {(userProfile?.nivel === 'admin' || userProfile?.nivel === 'financeiro' || userProfile?.nivel === 'vendedor') && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem' }}>
               <button
                 type="button"
@@ -655,8 +655,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
           )}
 
-          {/* Contas: Visible to all authenticated users */}
-          {(userProfile?.nivel === 'admin' || userProfile?.nivel === 'operacional' || userProfile?.nivel === 'financeiro' || userProfile?.nivel === 'vendedor') && (
+          {/* Contas: Visible to Admin only */}
+          {userProfile?.nivel === 'admin' && (
             <Link href="/contas" className={`btn ${pathname.includes('/contas') ? 'btn-primary' : 'btn-secondary'}`} style={navItemStyle(pathname.includes('/contas'))} title="Contas">
               <Landmark size={18} style={{ flexShrink: 0 }} /> {!isSidebarCollapsed && <span style={{ whiteSpace: 'nowrap' }}>Contas</span>}
             </Link>
