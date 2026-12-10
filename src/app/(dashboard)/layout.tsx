@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import Link from 'next/link';
 import Image from 'next/image';
-import { LogOut, Home, Users, FileText, CheckSquare, BarChart, Menu, Moon, Sun, Bell, CheckCheck, List, AlertCircle, User, History, Percent, ChevronDown, Landmark, Target, ExternalLink, FlaskConical } from 'lucide-react';
+import { LogOut, Home, Users, FileText, CheckSquare, BarChart, Menu, Moon, Sun, Bell, CheckCheck, List, AlertCircle, User, History, Percent, ChevronDown, Landmark, Target } from 'lucide-react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -720,39 +720,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <span>Bem-vindo de volta!</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            {/* Atalho para Ambiente de Testes (apenas para Admin quando em Produção) */}
-            {!isDev && userProfile?.nivel === 'admin' && (
-              <a
-                href="https://dev.centralpagamentos.com.br"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Acessar ambiente de homologação e testes"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  color: 'var(--color-text-muted)',
-                  background: 'var(--color-bg-body)',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: '6px',
-                  padding: '0.35rem 0.65rem',
-                  textDecoration: 'none',
-                  transition: 'all 0.2s'
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.color = 'var(--color-primary)';
-                  e.currentTarget.style.borderColor = 'var(--color-primary)';
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.color = 'var(--color-text-muted)';
-                  e.currentTarget.style.borderColor = 'var(--color-border)';
-                }}
-              >
-                <FlaskConical size={14} /> Ambiente de Testes <ExternalLink size={12} />
-              </a>
-            )}
             {/* Theme Toggle */}
             <button onClick={toggleDarkMode} className="btn btn-secondary" style={{ padding: '0.5rem', borderRadius: '50%', background: 'transparent', border: 'none', boxShadow: 'none', color: 'var(--color-text-muted)' }} title="Alternar Tema">
               {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
