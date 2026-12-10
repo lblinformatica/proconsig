@@ -1182,7 +1182,7 @@ export default function NovaVendaLote() {
           <Link href="/vendas?tipo=lote" className="btn btn-secondary" style={{ padding: '0.5rem' }}>
             <ArrowLeft size={20} />
           </Link>
-          <h1 style={{ margin: 0 }}>Nova Venda (Lote)</h1>
+          <h2 style={{ margin: 0 }}>Nova Venda (Lote)</h2>
         </div>
 
         {error && (
@@ -2044,7 +2044,7 @@ export default function NovaVendaLote() {
             padding: '1.5rem'
           }}
         >
-          <div className="card animate-scale-up" style={{ width: '100%', maxWidth: '600px', padding: '0', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
+          <div className="card" style={{ width: '100%', maxWidth: '600px', padding: '0', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
             <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <Calculator className="text-primary" /> Valores Líquidos a Receber

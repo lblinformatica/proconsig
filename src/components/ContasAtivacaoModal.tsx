@@ -18,6 +18,7 @@ export interface ContaAtivacaoItem {
 interface ContasAtivacaoModalProps {
   isOpen: boolean;
   grupoSelecionado?: string;
+  grupoBloqueado?: boolean;
   onClose: () => void;
   onSelect: (conta: ContaAtivacaoItem) => void;
 }
@@ -25,6 +26,7 @@ interface ContasAtivacaoModalProps {
 export function ContasAtivacaoModal({
   isOpen,
   grupoSelecionado,
+  grupoBloqueado = false,
   onClose,
   onSelect
 }: ContasAtivacaoModalProps) {
@@ -64,8 +66,9 @@ export function ContasAtivacaoModal({
   }, [isOpen, grupoSelecionado, contas.length]);
 
   const filteredContas = useMemo(() => {
+    const mustFilterGrupo = (grupoBloqueado || filtrarPorGrupo) && Boolean(grupoSelecionado && grupoSelecionado.trim() !== '');
     return contas.filter(c => {
-      if (filtrarPorGrupo && grupoSelecionado) {
+      if (mustFilterGrupo && grupoSelecionado) {
         if (String(c.grupo) !== String(grupoSelecionado).trim()) return false;
       }
       if (searchTerm.trim()) {
@@ -85,7 +88,7 @@ export function ContasAtivacaoModal({
       }
       return true;
     });
-  }, [contas, filtrarPorGrupo, grupoSelecionado, searchTerm]);
+  }, [contas, filtrarPorGrupo, grupoBloqueado, grupoSelecionado, searchTerm]);
 
   if (!isOpen || !mounted) return null;
 
@@ -178,7 +181,7 @@ export function ContasAtivacaoModal({
             />
           </div>
 
-          {grupoSelecionado && grupoSelecionado.trim() !== '' && (
+          {!grupoBloqueado && grupoSelecionado && grupoSelecionado.trim() !== '' && (
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>
               <input
                 type="checkbox"
@@ -215,6 +218,14 @@ export function ContasAtivacaoModal({
           .vercel-scroll::-webkit-scrollbar-thumb:hover {
             background: rgba(156, 163, 175, 0.6);
           }
+          .conta-ativacao-row {
+            cursor: pointer;
+            border-bottom: 1px solid var(--color-border);
+            transition: background-color 0.15s ease;
+          }
+          .conta-ativacao-row:hover {
+            background-color: var(--color-bg-surface-hover, rgba(99, 102, 241, 0.08));
+          }
         `}</style>
 
         {/* Table */}
@@ -229,47 +240,33 @@ export function ContasAtivacaoModal({
               Nenhuma conta de ativação encontrada.
             </div>
           ) : (
-            <table className="table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+            <table className="table" style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
               <thead style={{ position: 'sticky', top: 0, backgroundColor: 'var(--color-bg-surface)', zIndex: 1 }}>
                 <tr>
-                  <th style={{ padding: '0.6rem 0.75rem', textAlign: 'left' }}>Grupo</th>
-                  <th style={{ padding: '0.6rem 0.75rem', textAlign: 'center' }}>Conta Ativação</th>
-                  <th style={{ padding: '0.6rem 0.75rem', textAlign: 'left' }}>Empresa Ativação</th>
-                  <th style={{ padding: '0.6rem 0.75rem', textAlign: 'left' }}>Empresa Credora</th>
-                  <th style={{ padding: '0.6rem 0.75rem', textAlign: 'right' }}>Ação</th>
+                  <th style={{ padding: '0.6rem 0.75rem', textAlign: 'left', width: '18%' }}>Grupo</th>
+                  <th style={{ padding: '0.6rem 0.75rem', textAlign: 'center', width: '18%' }}>Conta Ativação</th>
+                  <th style={{ padding: '0.6rem 0.75rem', textAlign: 'left', width: '36%' }}>Empresa Ativação</th>
+                  <th style={{ padding: '0.6rem 0.75rem', textAlign: 'left', width: '28%' }}>Empresa Credora</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredContas.map(c => (
                   <tr
                     key={c.id}
+                    className="conta-ativacao-row"
                     onClick={() => onSelect(c)}
-                    style={{ cursor: 'pointer', borderBottom: '1px solid var(--color-border)' }}
                   >
-                    <td style={{ padding: '0.5rem 0.75rem', fontWeight: 600 }}>
+                    <td style={{ padding: '0.55rem 0.75rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {formatGrupoLabel(c.grupo, c.nome_grupo)}
                     </td>
-                    <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center', fontWeight: 700, color: 'var(--color-primary)' }}>
+                    <td style={{ padding: '0.55rem 0.75rem', textAlign: 'center', fontWeight: 700, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
                       {c.conta_ativacao}
                     </td>
-                    <td style={{ padding: '0.5rem 0.75rem' }}>
+                    <td style={{ padding: '0.55rem 0.75rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={c.empresa_ativacao || '-'}>
                       {c.empresa_ativacao || '-'}
                     </td>
-                    <td style={{ padding: '0.5rem 0.75rem' }}>
+                    <td style={{ padding: '0.55rem 0.75rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={c.empresa_credora || '-'}>
                       {c.empresa_credora || '-'}
-                    </td>
-                    <td style={{ padding: '0.5rem 0.75rem', textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={e => {
-                          e.stopPropagation();
-                          onSelect(c);
-                        }}
-                        style={{ padding: '0.25rem 0.65rem', fontSize: '0.75rem' }}
-                      >
-                        Selecionar
-                      </button>
                     </td>
                   </tr>
                 ))}
@@ -293,9 +290,6 @@ export function ContasAtivacaoModal({
           }}
         >
           <span>{filteredContas.length} conta(s) exibida(s)</span>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Fechar
-          </button>
         </div>
       </div>
     </div>,

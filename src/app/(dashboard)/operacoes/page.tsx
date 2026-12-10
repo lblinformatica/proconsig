@@ -712,7 +712,7 @@ export default function OperacoesPage() {
 
 
           <div>
-            <h1 style={{ margin: 0 }}>Operações</h1>
+            <h2 style={{ margin: 0 }}>Operações</h2>
             <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerenciamento e importação de operações bancárias.</p>
           </div>
           <div style={{ display: 'flex', gap: '0.75rem' }}>
@@ -915,14 +915,14 @@ export default function OperacoesPage() {
                             {selectedIds.has(op.id) ? <CheckSquare size={16} /> : <Square size={16} />}
                           </button>
                         </td>
-                        <td style={{ fontWeight: 600, color: 'var(--color-primary)', fontSize: '0.8rem', paddingLeft: '0.5rem' }}>{op.operacao}</td>
+                        <td style={{ color: 'var(--color-primary)', fontSize: '0.8rem', paddingLeft: '0.5rem' }}>{op.operacao}</td>
                         <td style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
                           {op.vencimento
                             ? new Date(op.vencimento + 'T12:00:00').toLocaleDateString('pt-BR')
                             : 'Sem Data'}
                         </td>
 
-                        <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                             {op.cpf}
                             <button
@@ -959,13 +959,13 @@ export default function OperacoesPage() {
                           {getVendedorDisplay(op.vendedor)}
                         </td>
 
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap', fontWeight: 700, color: op.cpf_valido ? 'var(--color-success)' : 'var(--color-danger)' }}>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap', color: op.cpf_valido ? 'var(--color-success)' : 'var(--color-danger)' }}>
                           {op.cpf_valido ? 'Válido' : 'Inválido'}
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>
                           {formatGrupoLabel(op.grupo)}
                         </td>
-                        <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(op.valor)}
                         </td>
                         <td style={{ fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
@@ -1024,7 +1024,7 @@ export default function OperacoesPage() {
           zIndex: 9999,
           padding: '1.5rem'
         }}>
-          <div className="card animate-scale-up" style={{
+          <div className="card" style={{
             width: '100%',
             maxWidth: '520px',
             padding: '0',
@@ -1127,7 +1127,7 @@ export default function OperacoesPage() {
       {/* History Modal */}
       {showHistoryModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '1.5rem' }}>
-          <div className="card animate-scale-up" style={{ width: '100%', maxWidth: '700px', padding: '0', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
+          <div className="card" style={{ width: '100%', maxWidth: '700px', padding: '0', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
             <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <Clock className="text-primary" /> Histórico de Importações

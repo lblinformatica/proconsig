@@ -146,9 +146,9 @@ export default function HistoricoSaldosPage() {
   return (
     <div className="animate-fade-in">
       <div style={{ marginBottom: '1.5rem' }}>
-        <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', margin: 0 }}>
+        <h2 style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', margin: 0 }}>
           Histórico de Alterações de Saldo
-        </h1>
+        </h2>
         <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>
           Consulte o log de modificações manuais do campo Saldo realizadas em Nova Venda ou Editar Venda.
         </p>
@@ -244,7 +244,7 @@ export default function HistoricoSaldosPage() {
 
                   return (
                     <tr key={h.id}>
-                      <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                           {getContratoDisplay(parentVenda)}
                           {vendaId && (
@@ -261,7 +261,6 @@ export default function HistoricoSaldosPage() {
                       <td
                         style={{
                           whiteSpace: 'nowrap',
-                          fontWeight: 700,
                           color: h.tipo_operacao === 'Nova Venda' ? '#3b82f6' : '#10b981'
                         }}
                       >
@@ -270,9 +269,9 @@ export default function HistoricoSaldosPage() {
                       <td style={{ maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={usuarioNome}>
                         {usuarioNome}
                       </td>
-                      <td style={{ textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{formatBRL(h.valor_original)}</td>
-                      <td style={{ textAlign: 'right', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{formatBRL(h.valor_novo)}</td>
-                      <td style={{ textAlign: 'right', fontFamily: 'monospace', color: diffColor, fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatBRL(h.valor_original)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatBRL(h.valor_novo)}</td>
+                      <td style={{ textAlign: 'right', color: diffColor, whiteSpace: 'nowrap' }}>
                         {diff > 0 ? '+' : ''}{formatBRL(diff)}
                       </td>
                       <td style={{ textAlign: 'right', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>

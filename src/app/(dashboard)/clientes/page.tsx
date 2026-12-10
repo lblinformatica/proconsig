@@ -159,7 +159,7 @@ export default function ClientesList() {
       <div className="animate-fade-in">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
-            <h1 style={{ margin: 0 }}>Clientes</h1>
+            <h2 style={{ margin: 0 }}>Clientes</h2>
             <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerencie o cadastro de clientes do sistema.</p>
           </div>
           <Link href="/clientes/novo" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -209,7 +209,7 @@ export default function ClientesList() {
                   <tbody>
                     {clientes.map((c) => (
                       <tr key={c.id}>
-                        <td style={{ fontWeight: 500, maxWidth: '260px', whiteSpace: 'nowrap' }} title={c.nome}>
+                        <td style={{ maxWidth: '260px', whiteSpace: 'nowrap' }} title={c.nome}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden' }}>
                             <div style={{ width: '24px', height: '24px', flexShrink: 0, borderRadius: '50%', backgroundColor: 'var(--color-bg-body)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)' }}>
                               <User size={13} />
@@ -217,7 +217,7 @@ export default function ClientesList() {
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.nome}</span>
                           </div>
                         </td>
-                        <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                             {c.cpf}
                             <button

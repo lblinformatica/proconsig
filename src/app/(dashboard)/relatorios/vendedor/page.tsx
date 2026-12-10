@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import {
   Search,
   Filter,
@@ -777,9 +777,9 @@ export default function RelatorioVendedorPage() {
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
-            <h1 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               Relatório por Vendedor (Metas × Vendas)
-            </h1>
+            </h2>
             <p style={{ color: 'var(--color-text-muted)', margin: '0.25rem 0 0 0', fontSize: '0.9rem' }}>
               Acompanhe os contratos importados em Metas e identifique o que ainda falta vender por vendedor.
             </p>
@@ -1129,20 +1129,19 @@ export default function RelatorioVendedorPage() {
                       <SortableTh label="Valor Total Contrato" field="valor_contrato" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="115px" />
                       <SortableTh label="Parcela" field="parcela_valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="80px" />
                       <SortableTh label="Saldo" field="soma_parcelas" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="85px" />
-                      <SortableTh label="Venda" field="data_venda" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="100px" />
+                      <SortableTh label="Venda" field="data_venda" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="100px" />
                     </tr>
                   </thead>
                   <tbody>
                     {paginatedContratos.map(item => (
                       <tr key={item.operacao}>
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
                           {item.vendido ? (
                             <span
                               style={{
                                 display: 'inline-flex',
-                                alignItems: 'center',
+                                alignItems: 'left',
                                 gap: '0.3rem',
-                                fontWeight: 700,
                                 textTransform: 'capitalize',
                                 letterSpacing: '0.03em',
                                 color: 'var(--color-success)'
@@ -1154,9 +1153,8 @@ export default function RelatorioVendedorPage() {
                             <span
                               style={{
                                 display: 'inline-flex',
-                                alignItems: 'center',
+                                alignItems: 'left',
                                 gap: '0.3rem',
-                                fontWeight: 700,
                                 textTransform: 'capitalize',
                                 letterSpacing: '0.03em',
                                 color: 'var(--color-warning)'
@@ -1168,7 +1166,6 @@ export default function RelatorioVendedorPage() {
                         </td>
                         <td
                           style={{
-                            fontWeight: 600,
                             maxWidth: '130px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
@@ -1178,7 +1175,7 @@ export default function RelatorioVendedorPage() {
                         >
                           {item.vendedor_formatado}
                         </td>
-                        <td style={{ textAlign: 'center', fontWeight: 700, color: 'var(--color-primary)' }}>
+                        <td style={{ textAlign: 'center', color: 'var(--color-primary)' }}>
                           {item.operacao}
                         </td>
                         <td style={{ whiteSpace: 'nowrap', fontSize: '0.85rem' }}>
@@ -1206,7 +1203,6 @@ export default function RelatorioVendedorPage() {
                         </td>
                         <td
                           style={{
-                            fontWeight: 500,
                             maxWidth: '160px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
@@ -1220,25 +1216,23 @@ export default function RelatorioVendedorPage() {
                           style={{
                             textAlign: 'center',
                             whiteSpace: 'nowrap',
-                            fontWeight: 700,
                             color: item.inadimplente ? 'var(--color-danger)' : 'var(--color-text-muted)'
                           }}
                         >
                           {item.inadimplente ? 'Sim' : 'Não'}
                         </td>
-                        <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           R$ {item.valor_contrato.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           R$ {item.parcela_valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
-                        <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap', color: item.vendido ? 'var(--color-text-muted)' : 'var(--color-primary)' }}>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: item.vendido ? 'var(--color-text-muted)' : 'var(--color-primary)' }}>
                           R$ {item.soma_parcelas.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
-                        <td style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'center', fontSize: '0.78rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                           {item.vendido ? (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                              <strong style={{ color: 'var(--color-success)' }}>{item.venda_id || 'Registrada'}</strong>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem' }}>
                               {item.venda_uuid && (
                                 <Link
                                   href={`/vendas/${item.venda_uuid}`}
@@ -1251,7 +1245,7 @@ export default function RelatorioVendedorPage() {
                                     borderRadius: '4px'
                                   }}
                                 >
-                                  <Eye size={14} />
+                                  <Eye size={16} />
                                 </Link>
                               )}
                             </div>

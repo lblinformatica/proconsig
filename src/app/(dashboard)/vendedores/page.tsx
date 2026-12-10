@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { Edit2, Trash2, Search, Plus, Filter, User } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmModal } from '@/components/ConfirmModal';
@@ -215,7 +215,7 @@ export default function VendedoresList() {
       <div className="animate-fade-in">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
-            <h1 style={{ margin: 0 }}>Vendedores</h1>
+            <h2 style={{ margin: 0 }}>Vendedores</h2>
             <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerencie o cadastro de vendedores do sistema.</p>
           </div>
           <Link href="/vendedores/novo" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -267,8 +267,8 @@ export default function VendedoresList() {
                   <tbody>
                     {vendedores.map((v) => (
                       <tr key={v.id}>
-                        <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{v.codigo}</td>
-                        <td style={{ fontWeight: 500, maxWidth: '200px', whiteSpace: 'nowrap' }} title={v.nome}>
+                        <td style={{ whiteSpace: 'nowrap' }}>{v.codigo}</td>
+                        <td style={{ maxWidth: '200px', whiteSpace: 'nowrap' }} title={v.nome}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden' }}>
                             <div style={{ width: '24px', height: '24px', flexShrink: 0, borderRadius: '50%', backgroundColor: 'var(--color-bg-body)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)' }}>
                               <User size={13} />
@@ -276,20 +276,19 @@ export default function VendedoresList() {
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.nome}</span>
                           </div>
                         </td>
-                        <td style={{ fontFamily: 'monospace', color: 'var(--color-text-muted)', maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={`${v.codigo} - ${v.nome}`}>
+                        <td style={{ color: 'var(--color-text-muted)', maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={`${v.codigo} - ${v.nome}`}>
                           {`${v.codigo} - ${v.nome}`}
                         </td>
-                        <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                           {v.meta ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.meta) : 'R$ 0,00'}
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          {v.meta ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.meta) : 'R$ 0,00'}
                         </td>
-                        <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                           {v.meta_diaria ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.meta_diaria) : 'R$ 0,00'}
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          {v.meta_diaria ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.meta_diaria) : 'R$ 0,00'}
                         </td>
                         <td
                           style={{
                             textAlign: 'center',
                             whiteSpace: 'nowrap',
-                            fontWeight: 700,
                             color: v.ativo ? 'var(--color-success)' : 'var(--color-danger)'
                           }}
                         >

@@ -571,7 +571,7 @@ export default function DashboardPage() {
       <div style={{ maxWidth: '1400px', margin: '0 auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: '1.75rem', fontWeight: 700 }}>Dashboard</h1>
+            <h2 style={{ margin: 0, fontSize: '1.75rem', fontWeight: 700 }}>Dashboard</h2>
             <p style={{ color: 'var(--color-text-muted)', marginTop: '0.25rem' }}>Visão geral da operação e metas.</p>
           </div>
           {renderFilterCard()}
@@ -674,7 +674,7 @@ export default function DashboardPage() {
     <div style={{ maxWidth: '1400px', margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '2rem' }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: '1.75rem', fontWeight: 700 }}>Dashboard</h1>
+          <h2 style={{ margin: 0, fontSize: '1.75rem', fontWeight: 700 }}>Dashboard</h2>
           <p style={{ color: 'var(--color-text-muted)', marginTop: '0.25rem' }}>Visão geral da operação e inteligência de dados.</p>
         </div>
         {renderFilterCard()}
@@ -920,7 +920,7 @@ export default function DashboardPage() {
                         >
                           {v.clientes?.nome || 'N/A'}
                         </td>
-                        <td style={{ fontFamily: 'monospace', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                        <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                           {v.cpf}
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}>{v.operacao}</td>

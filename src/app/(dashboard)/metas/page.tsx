@@ -792,7 +792,7 @@ export default function MetasPage() {
       <div className="animate-fade-in" style={{ display: 'flex', flexDirection: 'column', width: '100%', minWidth: 0, maxWidth: '100%' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
-            <h1 style={{ margin: 0 }}>Metas</h1>
+            <h2 style={{ margin: 0 }}>Metas</h2>
             <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Acompanhamento de contratos elegíveis para metas a partir da base de operações.</p>
           </div>
           <div style={{ display: 'flex', gap: '0.75rem' }}>
@@ -955,14 +955,14 @@ export default function MetasPage() {
                         <tbody>
                           {painelCalculado.rows.map(r => (
                             <tr key={r.vendedor}>
-                              <td style={{ fontWeight: 600 }}>{r.vendedor}</td>
+                              <td style={{ fontWeight: 400 }}>{r.vendedor}</td>
                               <td style={{ textAlign: 'right' }}>
                                 {r.objetivo.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                               </td>
-                              <td style={{ textAlign: 'right', color: 'var(--color-success)', fontWeight: 600 }}>
+                              <td style={{ textAlign: 'right', color: 'var(--color-success)' }}>
                                 {r.vendas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                               </td>
-                              <td style={{ textAlign: 'right', color: r.restam > 0 ? 'var(--color-danger)' : 'var(--color-success)', fontWeight: 600 }}>
+                              <td style={{ textAlign: 'right', color: r.restam > 0 ? 'var(--color-danger)' : 'var(--color-success)' }}>
                                 {r.restam.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                               </td>
                               <td style={{ textAlign: 'center' }}>
@@ -977,12 +977,12 @@ export default function MetasPage() {
                                       }}
                                     />
                                   </div>
-                                  <span style={{ fontWeight: 700, minWidth: '52px', textAlign: 'right' }}>
+                                  <span style={{ minWidth: '52px', textAlign: 'right' }}>
                                     {r.atingido.toFixed(2).replace('.', ',')}%
                                   </span>
                                 </div>
                               </td>
-                              <td style={{ textAlign: 'right', fontWeight: 600 }}>
+                              <td style={{ textAlign: 'right' }}>
                                 {r.objetivoDiario.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                               </td>
                             </tr>
@@ -1194,13 +1194,13 @@ export default function MetasPage() {
                   <tbody>
                     {metas.map((m) => (
                       <tr key={m.id}>
-                        <td style={{ fontWeight: 600, color: 'var(--color-primary)' }}>{m.operacao}</td>
+                        <td style={{ color: 'var(--color-primary)' }}>{m.operacao}</td>
                         <td style={{ whiteSpace: 'nowrap' }}>
                           {m.vencimento
                             ? new Date(m.vencimento + 'T12:00:00').toLocaleDateString('pt-BR')
                             : 'Sem Data'}
                         </td>
-                        <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                        <td style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.cpf}</span>
                             <button
@@ -1235,14 +1235,14 @@ export default function MetasPage() {
                         >
                           {getVendedorDisplay(m.vendedor)}
                         </td>
-                        <td style={{ fontWeight: 700, color: m.cpf_valido ? 'var(--color-success)' : 'var(--color-danger)' }}>
+                        <td style={{ color: m.cpf_valido ? 'var(--color-success)' : 'var(--color-danger)' }}>
                           {m.cpf_valido ? 'Válido' : 'Inválido'}
                         </td>
                         <td style={{ textAlign: 'center', fontWeight: 600 }}>{m.restam ?? 0}</td>
-                        <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(m.parcela_valor || 0)}
                         </td>
-                        <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(m.saldo || 0)}
                         </td>
                         <td style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

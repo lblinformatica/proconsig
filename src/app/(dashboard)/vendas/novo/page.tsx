@@ -1049,7 +1049,7 @@ export default function NovaVenda() {
       <div className="animate-fade-in" style={{ maxWidth: '1050px', margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: '1.5rem', gap: '1rem' }}>
           <Link href="/vendas" className="btn btn-secondary" style={{ padding: '0.5rem' }}><ArrowLeft size={20} /></Link>
-          <h1 style={{ margin: 0 }}>Nova Venda (Avulsa)</h1>
+          <h2 style={{ margin: 0 }}>Nova Venda (Avulsa)</h2>
         </div>
 
         {error && (
@@ -1292,23 +1292,7 @@ export default function NovaVenda() {
                         <div className="card" style={{ padding: '0.5rem', textAlign: 'center', border: '1px solid var(--color-border)' }}><span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>Saldo Bruto</span><div style={{ fontSize: '1rem', fontWeight: 700 }}>R$ {totaisRefin.bruto.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>
                         <div className="card" style={{ padding: '0.5rem', textAlign: 'center', border: '1px solid var(--color-border)' }}><span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', fontWeight: 600 }}>Saldo Líquido</span><div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--color-success)' }}>R$ {totaisRefin.liquido.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>
                       </div>
-                      <ContasAtivacaoModal
-        isOpen={contasModalOpen}
-        grupoSelecionado={form.grupo}
-        onClose={() => setContasModalOpen(false)}
-        onSelect={(conta) => {
-          const grupoLocked = form.operacao === 'REFIN' && !!form.codigo_operacao && !!form.grupo;
-          setForm(f => ({
-            ...f,
-            grupo: grupoLocked ? f.grupo : String(conta.grupo),
-            conta_ativacao: String(conta.conta_ativacao),
-            empresa_ativacao: conta.empresa_ativacao || '',
-            empresa_credora: conta.empresa_credora || ''
-          }));
-          setContasModalOpen(false);
-        }}
-      />
-    </>
+                    </>
                   )}
                 </div>
               ) : null}
@@ -1547,7 +1531,7 @@ export default function NovaVenda() {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 9999, padding: '1.5rem'
         }}>
-          <div className="card animate-scale-up" style={{ width: '100%', maxWidth: '600px', padding: '0', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
+          <div className="card" style={{ width: '100%', maxWidth: '600px', padding: '0', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
             <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <Calculator className="text-primary" /> Valores Líquidos a Receber
@@ -1619,6 +1603,7 @@ export default function NovaVenda() {
       <ContasAtivacaoModal
         isOpen={contasModalOpen}
         grupoSelecionado={form.grupo}
+        grupoBloqueado={form.operacao === 'REFIN' && !!form.codigo_operacao && !!form.grupo}
         onClose={() => setContasModalOpen(false)}
         onSelect={(conta) => {
           const grupoLocked = form.operacao === 'REFIN' && !!form.codigo_operacao && !!form.grupo;

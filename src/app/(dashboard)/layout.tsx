@@ -355,7 +355,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     border: isActive ? 'none' : 'transparent',
     boxShadow: 'none',
     padding: isSidebarCollapsed ? '0.45rem' : '0.42rem 0.85rem',
-    fontSize: '0.825rem'
+    fontSize: '0.76rem'
   });
 
   return (
@@ -499,7 +499,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       border: 'none',
                       boxShadow: 'none',
                       padding: '0.38rem 0.65rem',
-                      fontSize: '0.78rem',
+                      fontSize: '0.72rem',
                       justifyContent: 'flex-start',
                       background: pathname.includes('/vendas') && activeSubItem === 'vendas-avulsa' ? 'var(--color-primary)' : 'transparent',
                       color: pathname.includes('/vendas') && activeSubItem === 'vendas-avulsa' ? '#fff' : 'var(--color-text-main)',
@@ -516,7 +516,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       border: 'none',
                       boxShadow: 'none',
                       padding: '0.38rem 0.65rem',
-                      fontSize: '0.78rem',
+                      fontSize: '0.72rem',
                       justifyContent: 'flex-start',
                       background: pathname.includes('/vendas') && activeSubItem === 'vendas-lote' ? 'var(--color-primary)' : 'transparent',
                       color: pathname.includes('/vendas') && activeSubItem === 'vendas-lote' ? '#fff' : 'var(--color-text-main)',
@@ -623,7 +623,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         border: 'none',
                         boxShadow: 'none',
                         padding: '0.38rem 0.65rem',
-                        fontSize: '0.78rem',
+                        fontSize: '0.72rem',
                         justifyContent: 'flex-start',
                         background: pathname.includes('/relatorios') && activeSubItem === 'rel-vendas' ? 'var(--color-primary)' : 'transparent',
                         color: pathname.includes('/relatorios') && activeSubItem === 'rel-vendas' ? '#fff' : 'var(--color-text-main)',
@@ -641,7 +641,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       border: 'none',
                       boxShadow: 'none',
                       padding: '0.38rem 0.65rem',
-                      fontSize: '0.78rem',
+                      fontSize: '0.72rem',
                       justifyContent: 'flex-start',
                       background: pathname.includes('/relatorios/vendedor') || (pathname.includes('/relatorios') && activeSubItem === 'rel-vendedor') ? 'var(--color-primary)' : 'transparent',
                       color: pathname.includes('/relatorios/vendedor') || (pathname.includes('/relatorios') && activeSubItem === 'rel-vendedor') ? '#fff' : 'var(--color-text-main)',

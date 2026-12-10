@@ -144,7 +144,7 @@ export default function UsuariosPage() {
   return (
     <div className="animate-fade-in">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-        <h1 style={{ margin: 0 }}>Gerenciamento de Usuários</h1>
+        <h2 style={{ margin: 0 }}>Gerenciamento de Usuários</h2>
       </div>
 
       <div className="card" style={{ marginBottom: '2rem', display: 'flex', gap: '1rem', alignItems: 'center' }}>
@@ -204,7 +204,7 @@ export default function UsuariosPage() {
                 <tbody>
                   {usuarios.map((usr) => (
                     <tr key={usr.id}>
-                      <td style={{ fontWeight: 500, maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={usr.nome}>
+                      <td style={{ maxWidth: '220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={usr.nome}>
                         {usr.nome}
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>{usr.conta}</td>
@@ -240,8 +240,7 @@ export default function UsuariosPage() {
                       <td
                         style={{
                           whiteSpace: 'nowrap',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
+                          textTransform: 'capitalize',
                           color:
                             usr.status === 'ativo'
                               ? 'var(--color-success)'

@@ -86,10 +86,9 @@ export function EditUserModal({ isOpen, user, onClose, onSuccess }: EditUserModa
       position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
       backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center',
       zIndex: 9999,
-      backdropFilter: 'blur(2px)',
       padding: '1rem'
     }}>
-      <div className="card animate-fade-in" style={{ width: '100%', maxWidth: '520px', maxHeight: '92vh', overflowY: 'auto', padding: '1.25rem 1.5rem', backgroundColor: 'var(--color-bg-surface)' }}>
+      <div className="card" style={{ width: '100%', maxWidth: '520px', maxHeight: '92vh', overflowY: 'auto', padding: '1.25rem 1.5rem', backgroundColor: 'var(--color-bg-surface)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--color-border)', paddingBottom: '0.6rem' }}>
           <h2 style={{ fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0, color: 'var(--color-text-main)' }}>
             <Edit2 size={18} color="var(--color-primary)" /> Editar Usuário

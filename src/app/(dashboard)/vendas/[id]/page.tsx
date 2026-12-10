@@ -124,7 +124,7 @@ export default function VendaDetails(props: { params: Promise<{ id: string }> })
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <h1 style={{ margin: 0 }}>Venda {venda.venda_id || '-'}</h1>
+            <h2 style={{ margin: 0 }}>Venda {venda.venda_id || '-'}</h2>
             <span className="badge badge-info" style={{ fontSize: '0.9rem', padding: '0.35rem 0.75rem' }}>{venda.operacao}</span>
           </div>
         </div>

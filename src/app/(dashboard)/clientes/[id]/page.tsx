@@ -133,7 +133,7 @@ export default function EditarCliente() {
     <div className="animate-fade-in" style={{ maxWidth: '900px', margin: '0 auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: '2rem', gap: '1rem' }}>
         <Link href="/clientes" className="btn btn-secondary" style={{ padding: '0.5rem' }}><ArrowLeft size={20} /></Link>
-        <h1 style={{ margin: 0 }}>Editar Cliente</h1>
+        <h2 style={{ margin: 0 }}>Editar Cliente</h2>
       </div>
 
       <form onSubmit={handleSubmit}>

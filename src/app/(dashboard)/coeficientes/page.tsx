@@ -304,7 +304,7 @@ export default function CoeficientesPage() {
           backgroundColor: 'rgba(0, 0, 0, 0.5)', zIndex: 1000,
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem'
         }}>
-          <div className="card animate-fade-in" style={{ maxWidth: '500px', width: '100%', padding: '1.5rem', borderRadius: '12px' }}>
+          <div className="card" style={{ maxWidth: '500px', width: '100%', padding: '1.5rem', borderRadius: '12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
               <h2 style={{ margin: 0, fontSize: '1.25rem' }}>
                 {editingId ? 'Editar Coeficiente' : 'Novo Coeficiente'}
@@ -425,9 +425,9 @@ export default function CoeficientesPage() {
       <div className="animate-fade-in" style={{ width: '100%', maxWidth: '1200px', margin: '0 auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
-            <h1 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               Coeficientes
-            </h1>
+            </h2>
             <p style={{ color: 'var(--color-text-muted)', margin: '0.25rem 0 0 0', fontSize: '0.9rem' }}>
               Gerencie a tabela de prazos e coeficientes para cálculo automático de prazo nas vendas.
             </p>
@@ -494,19 +494,19 @@ export default function CoeficientesPage() {
                   <tbody>
                     {filteredCoeficientes.map(item => (
                       <tr key={item.id}>
-                        <td style={{ fontWeight: 700, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'center', fontWeight: 700, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
                           {item.prazo}x
                         </td>
-                        <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                           {Number(item.coef_min).toFixed(6).replace('.', ',')}
                         </td>
-                        <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                           {Number(item.coef_max).toFixed(6).replace('.', ',')}
                         </td>
                         <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                           {Number(item.coef_min).toFixed(4).replace('.', ',')} até {Number(item.coef_max).toFixed(4).replace('.', ',')}
                         </td>
-                        <td style={{ textAlign: 'center', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                           {item.min_parcelas_refin ?? '-'}
                         </td>
                         <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>

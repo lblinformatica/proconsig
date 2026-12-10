@@ -102,7 +102,7 @@ export default function SolicitacoesPage() {
   return (
     <div>
       <div style={{ marginBottom: '2rem' }}>
-        <h1 style={{ margin: 0 }}>Solicitações de Ajuste (Vendas)</h1>
+        <h2 style={{ margin: 0 }}>Solicitações de Ajuste (Vendas)</h2>
         <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>
           Analise pedidos de exclusão ou alteração de vendas pendentes de revisão.
           {nivel === 'operacional' ? ' Exibindo apenas suas solicitações.' : ''}
@@ -154,7 +154,7 @@ export default function SolicitacoesPage() {
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>
+                          <span style={{ fontWeight: 600 }}>
                             {sol.vendas?.id?.substring(0, 8).toUpperCase() || 'N/A'}
                           </span>
                           {sol.vendas?.id && (

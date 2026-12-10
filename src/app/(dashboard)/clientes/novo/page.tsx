@@ -394,7 +394,7 @@ export default function NovoCliente() {
         <Link href="/clientes" className="btn btn-secondary" style={{ padding: '0.5rem' }}>
           <ArrowLeft size={20} />
         </Link>
-        <h1 style={{ margin: 0 }}>Novo Cliente</h1>
+        <h2 style={{ margin: 0 }}>Novo Cliente</h2>
       </div>
 
       <form onSubmit={handleSubmit}>
@@ -786,10 +786,9 @@ export default function NovoCliente() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          zIndex: 9999,
-          backdropFilter: 'blur(2px)'
+          zIndex: 9999
         }}>
-          <div className="card animate-fade-in" style={{
+          <div className="card" style={{
             width: '100%',
             maxWidth: '500px',
             backgroundColor: 'var(--color-bg-surface)',

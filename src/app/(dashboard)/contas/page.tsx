@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useMemo } from 'react';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { Edit2, Trash2, Search, Plus, Landmark, X, Filter } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SortableTh } from '@/components/SortableTh';
@@ -410,7 +410,7 @@ export default function ContasPage() {
           backgroundColor: 'rgba(0, 0, 0, 0.5)', zIndex: 1000,
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem'
         }}>
-          <div className="card animate-fade-in" style={{ maxWidth: '520px', width: '100%', padding: '1.5rem', borderRadius: '12px' }}>
+          <div className="card" style={{ maxWidth: '520px', width: '100%', padding: '1.5rem', borderRadius: '12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
               <h2 style={{ margin: 0, fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Landmark size={20} style={{ color: 'var(--color-primary)' }} />
@@ -559,9 +559,9 @@ export default function ContasPage() {
       <div className="animate-fade-in" style={{ width: '100%', maxWidth: '1200px', margin: '0 auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
-            <h1 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               Contas de Ativação
-            </h1>
+            </h2>
             <p style={{ color: 'var(--color-text-muted)', margin: '0.25rem 0 0 0', fontSize: '0.9rem' }}>
               {isAdmin
                 ? 'Gerencie as contas de ativação, grupos e empresas credoras vinculadas às vendas.'
@@ -664,22 +664,22 @@ export default function ContasPage() {
                   <tbody>
                     {filteredContas.map(item => (
                       <tr key={item.id}>
-                        <td style={{ textAlign: 'center', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                           {item.grupo}
                         </td>
-                        <td style={{ fontWeight: 600, maxWidth: '125px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome_grupo || getDefaultNomeGrupo(String(item.grupo)) || '-'}>
+                        <td style={{ maxWidth: '125px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome_grupo || getDefaultNomeGrupo(String(item.grupo)) || '-'}>
                           {item.nome_grupo || getDefaultNomeGrupo(String(item.grupo)) || '-'}
                         </td>
-                        <td style={{ textAlign: 'center', fontWeight: 700, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'center', color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>
                           {item.conta_ativacao}
                         </td>
-                        <td style={{ fontWeight: 600, maxWidth: '230px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.empresa_ativacao}>
+                        <td style={{ maxWidth: '230px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.empresa_ativacao}>
                           {item.empresa_ativacao}
                         </td>
-                        <td style={{ color: 'var(--color-text-muted)', fontWeight: 500, maxWidth: '230px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.empresa_credora}>
+                        <td style={{ color: 'var(--color-text-muted)', maxWidth: '230px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.empresa_credora}>
                           {item.empresa_credora}
                         </td>
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap', fontWeight: 700, color: item.exibir_bordero === false ? 'var(--color-danger)' : 'var(--color-success)' }}>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap', color: item.exibir_bordero === false ? 'var(--color-danger)' : 'var(--color-success)' }}>
                           {item.exibir_bordero === false ? 'Não' : 'Sim'}
                         </td>
                         {isAdmin && (

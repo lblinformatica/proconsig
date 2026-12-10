@@ -444,7 +444,7 @@ export default function BaixasPage() {
       <div className="animate-fade-in" style={{ width: '100%', maxWidth: '1400px', margin: '0 auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
           <div>
-            <h1 style={{ margin: 0 }}>Baixas de Parcelas</h1>
+            <h2 style={{ margin: 0 }}>Baixas de Parcelas</h2>
             <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerenciamento de pagamentos e baixas de contratos.</p>
           </div>
           <div style={{ display: 'flex', gap: '0.75rem' }}>
@@ -511,7 +511,7 @@ export default function BaixasPage() {
                   data.map((item) => (
                     <tr key={item.id}>
                       <td style={{ whiteSpace: 'nowrap' }}>
-                        <div style={{ color: 'var(--color-text-main)', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <div style={{ color: 'var(--color-text-main)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                           {formatCPF(item.cpf)}
                           <button
                             onClick={() => {
@@ -525,13 +525,13 @@ export default function BaixasPage() {
                           </button>
                         </div>
                       </td>
-                      <td style={{ fontWeight: 600, maxWidth: '230px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome}>
+                      <td style={{ maxWidth: '230px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome}>
                         {item.nome}
                       </td>
-                      <td style={{ whiteSpace: 'nowrap', fontWeight: 600, color: 'var(--color-primary)' }}>{item.operacao}</td>
-                      <td style={{ textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' }}>R$ {item.parcela.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td style={{ whiteSpace: 'nowrap', color: 'var(--color-primary)' }}>{item.operacao}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>R$ {item.parcela.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>{item.vencimento ? new Date(item.vencimento + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}</td>
-                      <td style={{ textAlign: 'center', color: 'var(--color-success)', fontWeight: 600, whiteSpace: 'nowrap' }}>{item.data_baixa ? new Date(item.data_baixa + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}</td>
+                      <td style={{ textAlign: 'center', color: 'var(--color-success)', whiteSpace: 'nowrap' }}>{item.data_baixa ? new Date(item.data_baixa + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}</td>
                       <td style={{ color: 'var(--color-text-muted)', maxWidth: '190px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome_arquivo}>
                         {item.nome_arquivo}
                       </td>
@@ -573,7 +573,7 @@ export default function BaixasPage() {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 9999, padding: '1.5rem'
         }}>
-          <div className="card animate-scale-up" style={{ width: '100%', maxWidth: '520px', padding: '0', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
+          <div className="card" style={{ width: '100%', maxWidth: '520px', padding: '0', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
             <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <FileSpreadsheet className="text-primary" /> Importar Baixas
@@ -607,7 +607,7 @@ export default function BaixasPage() {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 9999, padding: '1.5rem'
         }}>
-          <div className="card animate-scale-up" style={{ width: '100%', maxWidth: '700px', padding: '0', maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
+          <div className="card" style={{ width: '100%', maxWidth: '700px', padding: '0', maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
             <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <History className="text-primary" /> Histórico de Importações

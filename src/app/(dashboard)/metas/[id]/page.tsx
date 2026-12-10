@@ -75,7 +75,7 @@ export default function DetalhesMeta(props: { params: Promise<{ id: string }> })
           <Link href="/metas" className="btn btn-secondary" style={{ padding: '0.5rem' }}>
             <ArrowLeft size={20} />
           </Link>
-          <h1 style={{ margin: 0 }}>Detalhes da Meta</h1>
+          <h2 style={{ margin: 0 }}>Detalhes da Meta</h2>
         </div>
         <div style={{
           backgroundColor: meta.cliente_cadastrado ? 'var(--color-success-bg)' : 'var(--color-danger-bg)',

@@ -81,7 +81,7 @@ export default function DetalhesOperacao(props: { params: Promise<{ id: string }
           <Link href="/operacoes" className="btn btn-secondary" style={{ padding: '0.5rem' }}>
             <ArrowLeft size={20} />
           </Link>
-          <h1 style={{ margin: 0 }}>Detalhes da Operação</h1>
+          <h2 style={{ margin: 0 }}>Detalhes da Operação</h2>
         </div>
         <div style={{
           backgroundColor: operation.cliente_cadastrado ? 'var(--color-success-bg)' : 'var(--color-danger-bg)',

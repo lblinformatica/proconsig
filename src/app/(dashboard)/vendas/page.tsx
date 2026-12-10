@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
-import { Edit2, Trash2, Search, Plus, Filter, Copy, Check, Eye, Lock, Calculator, Download, X } from 'lucide-react';
+import { Edit2, Trash2, Search, Plus, Filter, Copy, Eye, Lock, Calculator, Download, X } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SortableTh } from '@/components/SortableTh';
@@ -23,7 +23,6 @@ function VendasListContent() {
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [deleting, setDeleting] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [vendedores, setVendedores] = useState<any[]>([]);
   const [exporting, setExporting] = useState(false);
   const [sumModalData, setSumModalData] = useState<{ cpf: string; name: string; vendas: any[]; total: number } | null>(null);
@@ -221,11 +220,9 @@ function VendasListContent() {
     }
   };
 
-  const handleCopy = (cpf: string, id: string) => {
+  const handleCopy = (cpf: string) => {
     navigator.clipboard.writeText(cpf);
-    setCopiedId(id);
     showAlert('Copiado', 'CPF copiado para a área de transferência!', 'success');
-    setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleOpenSumModal = async (venda: any) => {
@@ -461,7 +458,7 @@ function VendasListContent() {
       <div className="animate-fade-in">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
-            <h1 style={{ margin: 0 }}>{isLoteMode ? 'Vendas (Lote)' : 'Vendas (Avulsa)'}</h1>
+            <h2 style={{ margin: 0 }}>{isLoteMode ? 'Vendas (Lote)' : 'Vendas (Avulsa)'}</h2>
             <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerencie as operações e acompanhe o status.</p>
           </div>
           <div style={{ display: 'flex', gap: '0.75rem' }}>
@@ -524,11 +521,10 @@ function VendasListContent() {
                   <tbody>
                     {vendas.map((v) => (
                       <tr key={v.id}>
-                        <td style={{ fontFamily: 'monospace', fontWeight: 600, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{getContratoDisplay(v)}</td>
+                        <td style={{ fontWeight: 600, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{getContratoDisplay(v)}</td>
                         <td style={{ whiteSpace: 'nowrap' }}>{new Date(v.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                         <td
                           style={{
-                            fontWeight: 600,
                             textTransform: 'uppercase',
                             maxWidth: '140px',
                             whiteSpace: 'nowrap',
@@ -539,27 +535,27 @@ function VendasListContent() {
                         >
                           {v.clientes?.nome || '-'}
                         </td>
-                        <td style={{ fontFamily: 'monospace', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                        <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                             {v.cpf}
                             <button
-                              onClick={() => handleCopy(v.cpf, v.id)}
+                              onClick={() => handleCopy(v.cpf)}
                               style={{
                                 background: 'transparent',
                                 border: 'none',
                                 padding: '0.1rem',
                                 cursor: 'pointer',
-                                color: copiedId === v.id ? 'var(--color-success)' : 'var(--color-text-muted)',
+                                color: 'var(--color-text-muted)',
                                 display: 'flex'
                               }}
                               title="Copiar CPF"
                             >
-                              {copiedId === v.id ? <Check size={12} /> : <Copy size={12} />}
+                              <Copy size={12} />
                             </button>
                           </div>
                         </td>
-                        <td style={{ whiteSpace: 'nowrap', fontWeight: 700, color: 'var(--color-info, #2563eb)' }}>{v.operacao}</td>
-                        <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>R$ {v.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td style={{ whiteSpace: 'nowrap', textTransform: 'capitalize', color: 'var(--color-info, #2563eb)' }}>{v.operacao?.toLowerCase()}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>R$ {v.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>R$ {v.parcela?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatLiquido(v.abat)}</td>
                         <td
@@ -575,9 +571,8 @@ function VendasListContent() {
                         </td>
                         <td
                           style={{
-                            textAlign: 'left',
+                            textAlign: 'center',
                             whiteSpace: 'nowrap',
-                            fontWeight: 700,
                             color:
                               v.status?.toLowerCase() === 'pago' || v.status?.toLowerCase() === 'paga'
                                 ? 'var(--color-success)'
@@ -652,7 +647,7 @@ function VendasListContent() {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 9999, padding: '1.5rem'
         }}>
-          <div className="card animate-scale-up" style={{ width: '100%', maxWidth: '600px', padding: '0', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
+          <div className="card" style={{ width: '100%', maxWidth: '600px', padding: '0', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
             <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <Calculator className="text-primary" /> Valores Líquidos a Receber
@@ -664,7 +659,7 @@ function VendasListContent() {
             <div style={{ padding: '1.5rem' }}>
               <div style={{ marginBottom: '1.5rem' }}>
                 <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Cliente</div>
-                <div style={{ fontWeight: 600, fontSize: '1.1rem', textTransform: 'uppercase' }}>{sumModalData.name}</div>
+                <div style={{ fontSize: '1.1rem', textTransform: 'capitalize' }}>{sumModalData.name}</div>
                 <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', marginTop: '0.25rem' }}>CPF: {sumModalData.cpf}</div>
               </div>
 
@@ -715,9 +710,7 @@ function VendasListContent() {
                 </span>
               </div>
             </div>
-            <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid var(--color-border)', display: 'flex', justifyContent: 'flex-end', background: 'var(--color-bg-body)' }}>
-              <button onClick={() => setSumModalData(null)} className="btn btn-secondary">Fechar</button>
-            </div>
+
           </div>
         </div>
       )}

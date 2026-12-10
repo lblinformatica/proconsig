@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SortableTh } from '@/components/SortableTh';
 import { Pagination } from '@/components/Pagination';
@@ -42,7 +42,7 @@ export default function InadimplentesPage() {
     }
     setPage(0);
   };
-  
+
   const [showImportModal, setShowImportModal] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
@@ -372,42 +372,42 @@ export default function InadimplentesPage() {
   return (
     <>
       <div className="animate-fade-in" style={{ width: '100%', maxWidth: '1400px', margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
-        <div>
-          <h1 style={{ margin: 0 }}>Inadimplentes</h1>
-          <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerenciamento de restritivos internos.</p>
-        </div>
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
-          <button onClick={handleExport} disabled={exporting || loading} className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Download size={18} /> {exporting ? 'Exportando...' : 'Exportar'}
-          </button>
-          <button onClick={() => { setShowHistoryModal(true); fetchHistory(); }} className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <History size={18} /> Histórico
-          </button>
-          <button onClick={() => setShowImportModal(true)} className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Upload size={18} /> Importar Excel
-          </button>
-        </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: '1.5rem', padding: '1rem' }}>
-        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-          <div style={{ position: 'relative', flex: 1 }}>
-            <Search size={18} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
-            <input
-              type="text"
-              placeholder="Buscar por nome ou CPF..."
-              value={search}
-              onChange={handleSearchChange}
-              className="input"
-              style={{ width: '100%', paddingLeft: '2.5rem' }}
-            />
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+          <div>
+            <h2 style={{ margin: 0 }}>Inadimplentes</h2>
+            <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerenciamento de restritivos internos.</p>
+          </div>
+          <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <button onClick={handleExport} disabled={exporting || loading} className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Download size={18} /> {exporting ? 'Exportando...' : 'Exportar'}
+            </button>
+            <button onClick={() => { setShowHistoryModal(true); fetchHistory(); }} className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <History size={18} /> Histórico
+            </button>
+            <button onClick={() => setShowImportModal(true)} className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Upload size={18} /> Importar Excel
+            </button>
           </div>
         </div>
-      </div>
 
-      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <style>{`
+        <div className="card" style={{ marginBottom: '1.5rem', padding: '1rem' }}>
+          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+            <div style={{ position: 'relative', flex: 1 }}>
+              <Search size={18} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
+              <input
+                type="text"
+                placeholder="Buscar por nome ou CPF..."
+                value={search}
+                onChange={handleSearchChange}
+                className="input"
+                style={{ width: '100%', paddingLeft: '2.5rem' }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+          <style>{`
           .inadimplentes-report-table {
             width: 100%;
             border-collapse: collapse;
@@ -418,74 +418,74 @@ export default function InadimplentesPage() {
             font-size: 0.78rem !important;
           }
         `}</style>
-        <div className="table-wrapper" style={{ overflowX: 'auto' }}>
-          <table className="table inadimplentes-report-table">
-            <thead>
-              <tr>
-                <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="140px" />
-                <SortableTh label="Nome" field="nome" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="280px" />
-                <SortableTh label="Importado em" field="data_importacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="150px" />
-                <SortableTh label="Arquivo" field="nome_arquivo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="240px" />
-                <th style={{ textAlign: 'center', width: '65px', whiteSpace: 'nowrap' }}>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={5} style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando...</td></tr>
-              ) : data.length === 0 ? (
-                <tr><td colSpan={5} style={{ padding: '4rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Nenhum inadimplente encontrado.</td></tr>
-              ) : (
-                data.map((item) => (
-                  <tr key={item.id}>
-                    <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                        {formatCPF(item.cpf)}
+          <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <table className="table inadimplentes-report-table">
+              <thead>
+                <tr>
+                  <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="140px" />
+                  <SortableTh label="Nome" field="nome" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="280px" />
+                  <SortableTh label="Importado em" field="data_importacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="150px" />
+                  <SortableTh label="Arquivo" field="nome_arquivo" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} width="240px" />
+                  <th style={{ textAlign: 'center', width: '65px', whiteSpace: 'nowrap' }}>Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr><td colSpan={5} style={{ padding: '3rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Carregando...</td></tr>
+                ) : data.length === 0 ? (
+                  <tr><td colSpan={5} style={{ padding: '4rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>Nenhum inadimplente encontrado.</td></tr>
+                ) : (
+                  data.map((item) => (
+                    <tr key={item.id}>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          {formatCPF(item.cpf)}
+                          <button
+                            onClick={() => {
+                              navigator.clipboard.writeText(item.cpf);
+                              showAlert('Copiado', 'CPF copiado para a área de transferência!', 'success');
+                            }}
+                            style={{ background: 'transparent', border: 'none', padding: '0.15rem', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}
+                            title="Copiar CPF"
+                          >
+                            <Copy size={12} />
+                          </button>
+                        </div>
+                      </td>
+                      <td style={{ maxWidth: '280px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome}>
+                        {item.nome}
+                      </td>
+                      <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>{new Date(item.data_importacao).toLocaleString('pt-BR')}</td>
+                      <td style={{ color: 'var(--color-text-muted)', maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome_arquivo}>
+                        {item.nome_arquivo}
+                      </td>
+                      <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                         <button
-                          onClick={() => {
-                            navigator.clipboard.writeText(item.cpf);
-                            showAlert('Copiado', 'CPF copiado para a área de transferência!', 'success');
-                          }}
-                          style={{ background: 'transparent', border: 'none', padding: '0.15rem', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}
-                          title="Copiar CPF"
+                          onClick={() => setRecordToDelete(item)}
+                          className="btn btn-secondary"
+                          style={{ padding: '0.3rem', color: 'var(--color-danger)', border: 'none', background: 'transparent' }}
+                          title="Excluir da lista"
                         >
-                          <Copy size={12} />
+                          <Trash2 size={15} />
                         </button>
-                      </div>
-                    </td>
-                    <td style={{ fontWeight: 500, maxWidth: '280px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome}>
-                      {item.nome}
-                    </td>
-                    <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>{new Date(item.data_importacao).toLocaleString('pt-BR')}</td>
-                    <td style={{ color: 'var(--color-text-muted)', maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={item.nome_arquivo}>
-                      {item.nome_arquivo}
-                    </td>
-                    <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
-                      <button
-                        onClick={() => setRecordToDelete(item)}
-                        className="btn btn-secondary"
-                        style={{ padding: '0.3rem', color: 'var(--color-danger)', border: 'none', background: 'transparent' }}
-                        title="Excluir da lista"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <Pagination
+            page={page}
+            totalPages={Math.ceil(total / PAGE_SIZE)}
+            totalItems={total}
+            itemLabel="registros"
+            onPageChange={setPage}
+            showWhenSinglePage={true}
+            padding="1rem 1.25rem"
+          />
         </div>
-        
-        <Pagination
-          page={page}
-          totalPages={Math.ceil(total / PAGE_SIZE)}
-          totalItems={total}
-          itemLabel="registros"
-          onPageChange={setPage}
-          showWhenSinglePage={true}
-          padding="1rem 1.25rem"
-        />
-      </div>
 
       </div>
 
@@ -497,7 +497,7 @@ export default function InadimplentesPage() {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 9999, padding: '1.5rem'
         }}>
-          <div className="card animate-scale-up" style={{ width: '100%', maxWidth: '500px', padding: '0', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
+          <div className="card" style={{ width: '100%', maxWidth: '500px', padding: '0', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)' }}>
             <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <FileSpreadsheet className="text-primary" /> Importar Inadimplentes
@@ -507,7 +507,7 @@ export default function InadimplentesPage() {
               </button>
             </div>
             <div style={{ padding: '2rem' }}>
-              <div 
+              <div
                 style={{ background: 'var(--color-bg-body)', padding: '2.5rem 1.5rem', borderRadius: 'var(--radius)', border: '2px dashed var(--color-border)', textAlign: 'center', cursor: 'pointer' }}
                 onClick={() => !importing && fileInputRef.current?.click()}
               >
@@ -529,7 +529,7 @@ export default function InadimplentesPage() {
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           zIndex: 9999, padding: '1.5rem'
         }}>
-          <div className="card animate-scale-up" style={{ width: '100%', maxWidth: '700px', padding: '0', maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
+          <div className="card" style={{ width: '100%', maxWidth: '700px', padding: '0', maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
             <div style={{ padding: '1.5rem', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <History className="text-primary" /> Histórico de Importações

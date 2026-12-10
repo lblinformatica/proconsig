@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { supabase , DB_SCHEMA } from '@/lib/supabaseClient';
-import { Download, FileSearch, Calendar, Filter, FileText, Clock, User, Search, Copy, Check } from 'lucide-react';
+import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
+import { Download, FileSearch, Calendar, Filter, FileText, Clock, User, Search, Copy } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SortableTh } from '@/components/SortableTh';
@@ -101,12 +101,11 @@ export default function RelatoriosPage() {
   });
   const [campanhaLoaded, setCampanhaLoaded] = useState(false);
   const [modalError, setModalError] = useState('');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copySuccessOpen, setCopySuccessOpen] = useState(false);
 
-  const handleCopyCPF = (cpf: string, id: string) => {
+  const handleCopyCPF = (cpf: string) => {
     navigator.clipboard.writeText(cpf);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+    setCopySuccessOpen(true);
   };
 
   const [nivel, setNivel] = useState('');
@@ -1228,7 +1227,7 @@ export default function RelatoriosPage() {
   return (
     <div className="animate-fade-in">
       <div style={{ marginBottom: '2rem' }}>
-        <h1 style={{ margin: 0 }}>Relatórios de Vendas</h1>
+        <h2 style={{ margin: 0 }}>Relatórios de Vendas</h2>
         <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Filtre e exporte dados detalhados para Excel.</p>
       </div>
 
@@ -1429,7 +1428,6 @@ export default function RelatoriosPage() {
                     <td style={{ fontWeight: 600, color: 'var(--color-primary)', whiteSpace: 'nowrap' }}>{getContratoDisplay(v)}</td>
                     <td
                       style={{
-                        fontWeight: 600,
                         textTransform: 'uppercase',
                         maxWidth: '195px',
                         whiteSpace: 'nowrap',
@@ -1440,28 +1438,28 @@ export default function RelatoriosPage() {
                     >
                       {v.clientes?.nome || '-'}
                     </td>
-                    <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap', color: 'var(--color-text-muted)' }}>
+                    <td style={{ whiteSpace: 'nowrap', color: 'var(--color-text-muted)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                         {v.cpf}
                         <button
-                          onClick={() => handleCopyCPF(v.cpf, v.id)}
+                          onClick={() => handleCopyCPF(v.cpf)}
                           style={{
                             background: 'transparent',
                             border: 'none',
                             padding: '0.1rem',
                             cursor: 'pointer',
-                            color: copiedId === v.id ? 'var(--color-success)' : 'var(--color-text-light)',
+                            color: 'var(--color-text-light)',
                             display: 'flex',
                             alignItems: 'center'
                           }}
                           title="Copiar CPF"
                         >
-                          {copiedId === v.id ? <Check size={12} /> : <Copy size={12} />}
+                          <Copy size={12} />
                         </button>
                       </div>
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>{v.operacao}</td>
-                    <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.valor || 0)}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.valor || 0)}</td>
                     <td
                       style={{
                         maxWidth: '150px',
@@ -1473,7 +1471,7 @@ export default function RelatoriosPage() {
                     >
                       {getVendedorFormatted(v.corretor)}
                     </td>
-                    <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{formatGrupoLabel(getSaleGrupo(v))}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{formatGrupoLabel(getSaleGrupo(v))}</td>
                     <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                         <Clock size={13} style={{ flexShrink: 0 }} />
@@ -1516,6 +1514,15 @@ export default function RelatoriosPage() {
               ? 'success'
               : 'primary'
         }
+      />
+
+      <ConfirmModal
+        isOpen={copySuccessOpen}
+        title="Copiado"
+        message="CPF copiado para a área de transferência!"
+        onConfirm={() => setCopySuccessOpen(false)}
+        confirmText="OK"
+        confirmType="success"
       />
     </div>
   );
