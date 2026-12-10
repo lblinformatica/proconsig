@@ -79,7 +79,11 @@ export default function UsuariosPage() {
       async () => {
         setImpersonatingId(usr.id);
         try {
-          const { data: { session } } = await supabase.auth.getSession();
+          let { data: { session } } = await supabase.auth.getSession();
+          const { data: refreshed } = await supabase.auth.refreshSession();
+          if (refreshed?.session) {
+            session = refreshed.session;
+          }
           if (!session?.access_token) {
             showAlert('Erro', 'Sessão expirada. Faça login novamente.', 'danger');
             return;

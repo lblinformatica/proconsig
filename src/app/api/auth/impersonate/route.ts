@@ -12,7 +12,10 @@ export async function POST(req: NextRequest) {
 
     const { data: callerData, error: callerError } = await supabaseAdmin.auth.getUser(token);
     if (callerError || !callerData?.user) {
-      return NextResponse.json({ error: 'Token inválido ou expirado.' }, { status: 401 });
+      return NextResponse.json(
+        { error: `Token inválido ou expirado.${callerError?.message ? ` (${callerError.message})` : ''}` },
+        { status: 401 }
+      );
     }
 
     const { data: callerProfile } = await supabaseAdmin
@@ -77,3 +80,4 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: err?.message || 'Erro interno ao trocar de usuário.' }, { status: 500 });
   }
 }
+
