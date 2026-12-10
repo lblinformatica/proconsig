@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { ShieldCheck, XCircle, Search, UserCheck, Shield, Edit2, Trash2, UserMinus, BarChart, TrendingUp } from 'lucide-react';
+import { ShieldCheck, XCircle, Search, UserCheck, Shield, Edit2, Trash2, UserMinus, BarChart, TrendingUp, LogIn } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { EditUserModal } from '@/components/EditUserModal';
 import { SortableTh } from '@/components/SortableTh';
@@ -70,6 +70,56 @@ export default function UsuariosPage() {
   // Edit Modal State
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [userToEdit, setUserToEdit] = useState<any>(null);
+  const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
+
+  const handleImpersonate = (usr: any) => {
+    showConfirm(
+      'Acessar como Usuário',
+      `Deseja entrar no sistema usando o perfil de ${usr.nome} (${usr.nivel})?`,
+      async () => {
+        setImpersonatingId(usr.id);
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (!session?.access_token) {
+            showAlert('Erro', 'Sessão expirada. Faça login novamente.', 'danger');
+            return;
+          }
+
+          const resp = await fetch('/api/auth/impersonate', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${session.access_token}`
+            },
+            body: JSON.stringify({ targetUserId: usr.id })
+          });
+
+          const data = await resp.json();
+          if (!resp.ok || !data?.hashed_token) {
+            showAlert('Erro', data?.error || 'Não foi possível acessar como este usuário.', 'danger');
+            return;
+          }
+
+          const { error: otpError } = await supabase.auth.verifyOtp({
+            token_hash: data.hashed_token,
+            type: 'magiclink'
+          });
+
+          if (otpError) {
+            showAlert('Erro', otpError.message || 'Falha ao autenticar sessão do usuário.', 'danger');
+            return;
+          }
+
+          window.location.href = '/dashboard';
+        } catch (err: any) {
+          showAlert('Erro', err?.message || 'Erro inesperado ao trocar de usuário.', 'danger');
+        } finally {
+          setImpersonatingId(null);
+        }
+      },
+      'primary'
+    );
+  };
 
   const fetchUsuarios = useCallback(async () => {
     setLoading(true);
@@ -254,6 +304,17 @@ export default function UsuariosPage() {
                         {usr.status}
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {usr.status === 'ativo' && (
+                          <button
+                            className="btn btn-secondary"
+                            style={{ padding: '0.4rem', marginRight: '0.4rem', background: 'transparent', color: 'var(--color-success)', border: 'none' }}
+                            onClick={() => handleImpersonate(usr)}
+                            disabled={impersonatingId === usr.id}
+                            title="Acessar como este usuário"
+                          >
+                            <LogIn size={16} />
+                          </button>
+                        )}
                         <button
                           className="btn btn-secondary"
                           style={{ padding: '0.4rem', marginRight: '0.4rem', background: 'transparent', color: 'var(--color-primary)', border: 'none' }}
