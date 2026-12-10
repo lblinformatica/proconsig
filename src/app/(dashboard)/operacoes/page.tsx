@@ -91,9 +91,13 @@ export default function OperacoesPage() {
       const { data } = await supabase
         .schema(DB_SCHEMA)
         .from('vendedores')
-        .select('id, codigo, nome');
+        .select('id, codigo, nome')
+        .order('codigo', { ascending: true });
       if (data) {
-        setVendedoresList(data);
+        const sortedData = [...data].sort((a: any, b: any) =>
+          String(a.codigo || '').localeCompare(String(b.codigo || ''), 'pt-BR', { numeric: true, sensitivity: 'base' })
+        );
+        setVendedoresList(sortedData);
         const map: Record<string, string> = {};
         data.forEach((v: any) => {
           const formatted = `${v.codigo} - ${v.nome}`;
@@ -450,6 +454,7 @@ export default function OperacoesPage() {
         'Troco': parseNum(op.troco),
         'Coef': op.coef ?? '',
         'Grupo': formatGrupoLabel(op.grupo),
+        'Vendedor': getVendedorDisplay(op.vendedor),
         'Conta Cobrança': op.contacobranca ?? '',
         'Fundo': op.fundo || '',
         'Convênio': op.convenio || '',

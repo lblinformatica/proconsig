@@ -679,9 +679,31 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         <div style={{ padding: isSidebarCollapsed ? '0.75rem 0.5rem' : '0.75rem', borderTop: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', alignItems: isSidebarCollapsed ? 'center' : 'stretch' }}>
           {!isSidebarCollapsed && (
-            <div style={{ marginBottom: '0.75rem', fontSize: '0.85rem', overflow: 'hidden' }}>
+            <div style={{ marginBottom: '0.6rem', fontSize: '0.85rem', overflow: 'hidden' }}>
               <strong style={{ display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', textTransform: 'capitalize' }}>{userProfile?.nome.toLowerCase()}</strong>
               <span style={{ color: 'var(--color-text-muted)', display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{userProfile?.email}</span>
+            </div>
+          )}
+          {isDev && (
+            <div
+              title="Ambiente de Testes"
+              style={{
+                background: isDarkMode ? 'rgba(234, 179, 8, 0.14)' : '#FEF9C3',
+                color: isDarkMode ? '#FDE047' : '#713F12',
+                border: isDarkMode ? '1px solid rgba(234, 179, 8, 0.3)' : '1px solid #FDE047',
+                borderRadius: '6px',
+                padding: isSidebarCollapsed ? '0.25rem 0.45rem' : '0.3rem 0.55rem',
+                marginBottom: '0.6rem',
+                display: 'flex',
+                alignItems: 'left',
+                justifyContent: 'left',
+                gap: '0.4rem',
+                fontSize: '0.72rem',
+                fontWeight: 600
+              }}
+            >
+              <span style={{ fontSize: '0.8rem', lineHeight: 1 }}>⚠️</span>
+              {!isSidebarCollapsed && <span style={{ whiteSpace: 'nowrap' }}>Ambiente de Testes</span>}
             </div>
           )}
           <button onClick={handleLogout} className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center', padding: isSidebarCollapsed ? '0.5rem' : '0.5rem 1rem' }} title="Sair">
@@ -692,31 +714,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Main Content */}
       <main className="dashboard-main">
-        {/* Banner de Homologação / Testes */}
-        {isDev && (
-          <div style={{
-            background: isDarkMode ? 'rgba(234, 179, 8, 0.12)' : '#FEF9C3',
-            color: isDarkMode ? '#FDE047' : '#713F12',
-            borderBottom: isDarkMode ? '1px solid rgba(234, 179, 8, 0.25)' : '1px solid #FDE047',
-            padding: '0.25rem 1.25rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontSize: '0.78rem',
-            fontWeight: 500,
-            zIndex: 10
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <span style={{ fontSize: '0.85rem', lineHeight: 1 }}>⚠️</span>
-              <span>
-                <strong style={{ fontWeight: 600 }}>Ambiente de Testes</strong>
-              </span>
-            </div>
-          </div>
-        )}
-
         <header className="dashboard-header">
-          <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <span>Bem-vindo de volta!</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
