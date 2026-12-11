@@ -162,6 +162,7 @@ export default function NovaVendaLote() {
   const [operacoesDisponiveis, setOperacoesDisponiveis] = useState<any[]>([]);
   const [selectedOpIds, setSelectedOpIds] = useState<number[]>([]);
   const [selectedZeroContratos, setSelectedZeroContratos] = useState<string[]>([]);
+  const [parcelasDesmarcadasOps, setParcelasDesmarcadasOps] = useState<Set<string>>(new Set());
   const [expandedContratos, setExpandedContratos] = useState<string[]>([]);
   const [baixasCliente, setBaixasCliente] = useState<any[]>([]);
   const [hasOperationsButAllSold, setHasOperationsButAllSold] = useState(false);
@@ -280,6 +281,7 @@ export default function NovaVendaLote() {
     setOperacoesDisponiveis([]);
     setSelectedOpIds([]);
     setSelectedZeroContratos([]);
+    setParcelasDesmarcadasOps(new Set());
     setExpandedContratos([]);
     setObservacoesContratos({});
     setManualObsFlags({});
@@ -378,6 +380,7 @@ export default function NovaVendaLote() {
     setClientFound(null);
     setSelectedOpIds([]);
     setSelectedZeroContratos([]);
+    setParcelasDesmarcadasOps(new Set());
     setExpandedContratos([]);
     setObservacoesContratos({});
     setManualObsFlags({});
@@ -609,10 +612,13 @@ export default function NovaVendaLote() {
     return result.sort((a, b) => Number(a.operacao) - Number(b.operacao));
   }, [operacoesDisponiveis, baixasCliente, selectedOpIds, coeficientesList, contasMap]);
 
-  // Contratos que possuem ao menos 1 parcela selecionada ou são Parcela Zero selecionados
+  // Contratos que possuem ao menos 1 parcela selecionada ou são Parcela Zero / 1 parcela selecionados
   const contratosSelecionados = useMemo(() => {
     return contratosAgrupados.filter(
-      c => c.parcelasSelecionadas.length > 0 || (c.semParcelas && selectedZeroContratos.includes(c.operacao))
+      c =>
+        c.parcelasSelecionadas.length > 0 ||
+        ((c.semParcelas || (c.elegivelRefin && c.parcelasAbertas.length === 1)) &&
+          selectedZeroContratos.includes(c.operacao))
     );
   }, [contratosAgrupados, selectedZeroContratos]);
 
@@ -661,6 +667,7 @@ export default function NovaVendaLote() {
     if (isAllGlobalSelected) {
       setSelectedOpIds([]);
       setSelectedZeroContratos([]);
+      setInicioContratos({});
     } else {
       setSelectedOpIds(allOpenIds);
       setSelectedZeroContratos(allEligibleZeroOps);
@@ -682,7 +689,26 @@ export default function NovaVendaLote() {
 
   const handleToggleContrato = (contrato: ContratoAgrupado) => {
     if (!contrato.elegivelRefin) return;
-    if (contrato.semParcelas) {
+
+    const openIds = contrato.parcelasAbertas.map(p => p.id);
+    if (contrato.semParcelas || contrato.parcelasAbertas.length === 1) {
+      // Se a 1 parcela estiver marcada individualmente, desmarcar limpa parcelas + Mês/Ano
+      if (contrato.parcelasSelecionadas.length > 0) {
+        setSelectedOpIds(prev => prev.filter(id => !openIds.includes(id)));
+        setParcelasDesmarcadasOps(prev => new Set(prev).add(contrato.operacao));
+        setInicioContratos(prev => {
+          const next = { ...prev };
+          delete next[contrato.operacao];
+          return next;
+        });
+        return;
+      }
+
+      setParcelasDesmarcadasOps(prev => {
+        const next = new Set(prev);
+        next.delete(contrato.operacao);
+        return next;
+      });
       setSelectedZeroContratos(prev =>
         prev.includes(contrato.operacao)
           ? prev.filter(op => op !== contrato.operacao)
@@ -691,13 +717,28 @@ export default function NovaVendaLote() {
       return;
     }
 
-    const openIds = contrato.parcelasAbertas.map(p => p.id);
     if (openIds.length === 0) return;
 
     const allContractSelected = openIds.every(id => selectedOpIds.includes(id));
     if (allContractSelected) {
       setSelectedOpIds(prev => prev.filter(id => !openIds.includes(id)));
+      setParcelasDesmarcadasOps(prev => new Set(prev).add(contrato.operacao));
+      setInicioContratos(prev => {
+        const next = { ...prev };
+        delete next[contrato.operacao];
+        return next;
+      });
     } else {
+      setParcelasDesmarcadasOps(prev => {
+        const next = new Set(prev);
+        next.delete(contrato.operacao);
+        return next;
+      });
+      setInicioContratos(prev => {
+        const next = { ...prev };
+        delete next[contrato.operacao];
+        return next;
+      });
       setSelectedOpIds(prev => Array.from(new Set([...prev, ...openIds])));
       const minParcelas = getMinParcelasRefinByCoef(contrato.coef, coeficientesList);
       if (minParcelas !== null && minParcelas > 0 && openIds.length > minParcelas) {
@@ -711,10 +752,21 @@ export default function NovaVendaLote() {
 
   const handleToggleParcela = (id: number) => {
     const isAdding = !selectedOpIds.includes(id);
+    const contrato = contratosAgrupados.find(c => c.parcelasAbertas.some(p => p.id === id));
     setSelectedOpIds(prev => (prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]));
     if (isAdding) {
-      const contrato = contratosAgrupados.find(c => c.parcelasAbertas.some(p => p.id === id));
       if (contrato) {
+        setSelectedZeroContratos(prev => prev.filter(op => op !== contrato.operacao));
+        setParcelasDesmarcadasOps(prev => {
+          const next = new Set(prev);
+          next.delete(contrato.operacao);
+          return next;
+        });
+        setInicioContratos(prev => {
+          const next = { ...prev };
+          delete next[contrato.operacao];
+          return next;
+        });
         const novaQtd = contrato.parcelasSelecionadas.length + 1;
         const minParcelas = getMinParcelasRefinByCoef(contrato.coef, coeficientesList);
         if (minParcelas !== null && minParcelas > 0 && novaQtd > minParcelas) {
@@ -724,6 +776,13 @@ export default function NovaVendaLote() {
           );
         }
       }
+    } else if (contrato && contrato.parcelasSelecionadas.length <= 1) {
+      setParcelasDesmarcadasOps(prev => new Set(prev).add(contrato.operacao));
+      setInicioContratos(prev => {
+        const next = { ...prev };
+        delete next[contrato.operacao];
+        return next;
+      });
     }
   };
 
@@ -731,22 +790,38 @@ export default function NovaVendaLote() {
     if (inicioContratos[c.operacao]) {
       return inicioContratos[c.operacao];
     }
-    const parcelasRef = c.parcelasSelecionadas.length > 0 ? c.parcelasSelecionadas : c.parcelasAbertas;
-    const maisAntiga = [...parcelasRef].sort(
-      (a, b) => new Date(a.vencimento).getTime() - new Date(b.vencimento).getTime()
-    )[0];
-
-    if (maisAntiga?.vencimento) {
-      const d = new Date(maisAntiga.vencimento + 'T12:00:00');
+    if (c.parcelasSelecionadas.length > 0) {
+      const maisAntiga = [...c.parcelasSelecionadas].sort(
+        (a, b) => new Date(a.vencimento).getTime() - new Date(b.vencimento).getTime()
+      )[0];
+      if (maisAntiga?.vencimento) {
+        const d = new Date(maisAntiga.vencimento + 'T12:00:00');
+        return {
+          mes: (d.getMonth() + 1).toString().padStart(2, '0'),
+          ano: d.getFullYear().toString()
+        };
+      }
+    }
+    if (c.semParcelas) {
+      return {
+        mes: form.inicio_mes || '',
+        ano: form.inicio_ano || new Date().getFullYear().toString()
+      };
+    }
+    if (
+      c.elegivelRefin &&
+      c.parcelasAbertas.length === 1 &&
+      selectedZeroContratos.includes(c.operacao) &&
+      c.parcelasAbertas[0]?.vencimento
+    ) {
+      const d = new Date(c.parcelasAbertas[0].vencimento + 'T12:00:00');
+      d.setMonth(d.getMonth() + 1);
       return {
         mes: (d.getMonth() + 1).toString().padStart(2, '0'),
         ano: d.getFullYear().toString()
       };
     }
-    return {
-      mes: form.inicio_mes || '',
-      ano: form.inicio_ano || new Date().getFullYear().toString()
-    };
+    return { mes: '', ano: '' };
   };
 
   const handleInicioContratoChange = (operacao: string, field: 'mes' | 'ano', value: string) => {
@@ -1483,20 +1558,25 @@ export default function NovaVendaLote() {
                           {contratosAgrupados.map(c => {
                             const isExpanded = expandedContratos.includes(c.operacao);
                             const openIds = c.parcelasAbertas.map(p => p.id);
-                            const isContractAllSelected = c.semParcelas
-                              ? selectedZeroContratos.includes(c.operacao)
-                              : (openIds.length > 0 && openIds.every(id => selectedOpIds.includes(id)));
+                            const isZeroOrSingleContract = c.semParcelas || (c.elegivelRefin && c.parcelasAbertas.length === 1);
+                            const isContractAllSelected =
+                              (openIds.length > 0 && openIds.every(id => selectedOpIds.includes(id))) ||
+                              (isZeroOrSingleContract && selectedZeroContratos.includes(c.operacao));
                             const isContractPartiallySelected =
                               !c.semParcelas && c.parcelasSelecionadas.length > 0 && !isContractAllSelected;
-                            const isRowSelected = c.semParcelas
-                              ? selectedZeroContratos.includes(c.operacao)
-                              : c.parcelasSelecionadas.length > 0;
+                            const isRowSelected =
+                              c.parcelasSelecionadas.length > 0 ||
+                              (isZeroOrSingleContract && selectedZeroContratos.includes(c.operacao));
                             const isRowDisabled = (!c.semParcelas && openIds.length === 0) || !c.elegivelRefin;
 
                             const exibirBruto =
-                              c.parcelasSelecionadas.length > 0 ? c.somaBrutaSelecionada : c.somaBrutaAberta;
+                              c.parcelasSelecionadas.length > 0
+                                ? c.somaBrutaSelecionada
+                                : (c.elegivelRefin && c.parcelasAbertas.length === 1 ? 0 : c.somaBrutaAberta);
                             const exibirLiquido =
-                              c.parcelasSelecionadas.length > 0 ? c.somaLiquidaSelecionada : c.somaLiquidaAberta;
+                              c.parcelasSelecionadas.length > 0
+                                ? c.somaLiquidaSelecionada
+                                : (c.elegivelRefin && c.parcelasAbertas.length === 1 ? 0 : c.somaLiquidaAberta);
 
                             return (
                               <Fragment key={c.operacao}>

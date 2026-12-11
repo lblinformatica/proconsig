@@ -18,6 +18,7 @@ export interface MetaElegivel {
   cod_fundo: string;
   convenio: string;
   saldo: number;
+  saldo_liquido: number;
   cpf_valido: boolean;
   cliente_cadastrado: boolean;
   data_importacao: string;
@@ -149,6 +150,22 @@ export async function fetchMetasFromOperacoes(): Promise<MetaElegivel[]> {
       ? 0
       : openParcelas.reduce((acc, p) => acc + parseNum(p.valor), 0);
 
+    const hoje = new Date();
+    const saldoLiquido = hasZeroParcela
+      ? 0
+      : openParcelas.reduce((acc, p) => {
+          const val = parseNum(p.valor);
+          let dias = 0;
+          if (p.vencimento) {
+            const venc = new Date(p.vencimento);
+            dias = Math.ceil((venc.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
+          }
+          const rate = Number(p.grupo) === 2 ? 0.0022 : 0;
+          const percDesconto = dias > 0 ? dias * rate : 0;
+          const valorDesconto = val * percDesconto;
+          return acc + (val - valorDesconto);
+        }, 0);
+
     // Desconsidera contratos cujo saldo devedor seja maior que o valor do contrato
     if (Math.round(somaParcelas * 100) > Math.round(valorContrato * 100)) {
       return;
@@ -171,6 +188,7 @@ export async function fetchMetasFromOperacoes(): Promise<MetaElegivel[]> {
       cod_fundo: first.fundo ? String(first.fundo) : '',
       convenio: first.convenio ? String(first.convenio) : '',
       saldo: somaParcelas,
+      saldo_liquido: Number(saldoLiquido.toFixed(2)),
       cpf_valido: Boolean(first.cpf_valido),
       cliente_cadastrado: Boolean(first.cliente_cadastrado),
       data_importacao: first.data_importacao || '',

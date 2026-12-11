@@ -384,10 +384,24 @@ export default function OperacoesPage() {
     let hasMore = true;
 
     while (hasMore) {
-      let query = supabase.from('operacoes').select('*').range(page * pageSize, (page + 1) * pageSize - 1);
+      let query = supabase
+        .from('operacoes')
+        .select('*')
+        .order(sortField || 'data_importacao', { ascending: sortField ? sortDirection === 'asc' : false })
+        .range(page * pageSize, (page + 1) * pageSize - 1);
 
       if (search) {
-        query = query.or(`vendedor.ilike.%${search}%,cpf.ilike.%${search}%,convenio.ilike.%${search}%,fundo.ilike.%${search}%,nome_cliente.ilike.%${search}%`);
+        query = query.ilike('cpf', `%${search}%`);
+      }
+
+      if (filters.vendedor !== 'todos') {
+        const sellerObj = vendedoresList.find(v => v.id === filters.vendedor);
+        if (sellerObj) {
+          const name = sellerObj.nome.trim().toUpperCase();
+          const code = sellerObj.codigo.trim().toUpperCase();
+          const formatted = `${code} - ${name}`;
+          query = query.or(`vendedor.eq."${name}",vendedor.eq."${formatted}",vendedor.eq."${code}",vendedor.ilike."${code} - %"`);
+        }
       }
 
       if (filters.cliente_status === 'cadastrados') {

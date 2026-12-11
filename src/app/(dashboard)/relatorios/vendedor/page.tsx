@@ -42,6 +42,7 @@ interface ContratoConfronto {
   parcela_valor: number;
   qtd_parcelas: number;
   soma_parcelas: number;
+  saldo_liquido: number;
   vencimento: string;
   vendido: boolean;
   inadimplente: boolean;
@@ -299,6 +300,7 @@ export default function RelatorioVendedorPage() {
 
         const qtdParcelas = Number(m.restam) || 0;
         const somaParcelas = parseNumeric(m.saldo);
+        const saldoLiquido = parseNumeric(m.saldo_liquido ?? m.saldo);
         const valorContrato = parseNumeric(m.contrato);
         const parcelaValor = parseNumeric(m.parcela_valor);
         const vendaMatch = vendasMap.get(opKey);
@@ -338,6 +340,7 @@ export default function RelatorioVendedorPage() {
           parcela_valor: parcelaValor,
           qtd_parcelas: qtdParcelas,
           soma_parcelas: somaParcelas,
+          saldo_liquido: saldoLiquido,
           vencimento: m.vencimento || '',
           vendido: !!vendaMatch,
           inadimplente: isInadimplente,
@@ -676,7 +679,8 @@ export default function RelatorioVendedorPage() {
 
       contratosOrdenados.forEach((c, idx) => {
         const excelRowNum = idx + 2;
-        const trocoVal = Number((c.valor_contrato - c.soma_parcelas).toFixed(2));
+        const saldoParaTroco = situacaoFilter === 'pendentes' ? c.saldo_liquido : c.soma_parcelas;
+        const trocoVal = Number((c.valor_contrato - saldoParaTroco).toFixed(2));
         const row = wsDetalhe.addRow({
           situacao: c.vendido ? 'VENDIDO' : 'FALTA VENDER',
           vendedor: c.vendedor_formatado,
@@ -687,7 +691,7 @@ export default function RelatorioVendedorPage() {
           valor_contrato: c.valor_contrato,
           parcela_valor: c.parcela_valor,
           qtd_parcelas: c.qtd_parcelas,
-          soma_parcelas: c.soma_parcelas,
+          soma_parcelas: saldoParaTroco,
           troco: { formula: `G${excelRowNum}-J${excelRowNum}`, result: trocoVal }
         });
 
