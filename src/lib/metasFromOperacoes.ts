@@ -167,7 +167,9 @@ export async function fetchMetasFromOperacoes(): Promise<MetaElegivel[]> {
         }, 0);
 
     // Desconsidera contratos cujo saldo devedor seja maior que o valor do contrato
-    if (Math.round(somaParcelas * 100) > Math.round(valorContrato * 100)) {
+    // (para o Grupo 2, considera o saldo líquido; para os demais, o saldo bruto)
+    const saldoParaValidacao = Number(first.grupo) === 2 ? saldoLiquido : somaParcelas;
+    if (Math.round(saldoParaValidacao * 100) > Math.round(valorContrato * 100)) {
       return;
     }
 
