@@ -2,11 +2,12 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
-import { Edit2, Trash2, Search, Plus, Filter, User } from 'lucide-react';
+import { Edit2, Trash2, Search, Plus, Filter, User, Download } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SortableTh } from '@/components/SortableTh';
 import { Pagination } from '@/components/Pagination';
+import { exportToExcel } from '@/lib/exportExcel';
 
 const PAGE_SIZE = 50;
 
@@ -17,6 +18,7 @@ export default function VendedoresList() {
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [nivel, setNivel] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   type VendedorSortField = 'codigo' | 'nome' | 'meta' | 'meta_diaria' | 'ativo';
   const [sortField, setSortField] = useState<VendedorSortField | null>('codigo');
@@ -198,6 +200,69 @@ export default function VendedoresList() {
     });
   };
 
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      let allData: any[] = [];
+      let pageIdx = 0;
+      const batchSize = 1000;
+      let hasMore = true;
+
+      while (hasMore) {
+        let query = supabase
+          .schema(DB_SCHEMA)
+          .from('vendedores')
+          .select('*')
+          .order(sortField || 'codigo', { ascending: sortField ? sortDirection === 'asc' : true })
+          .range(pageIdx * batchSize, (pageIdx + 1) * batchSize - 1);
+
+        if (search) {
+          query = query.or(`nome.ilike.%${search}%,codigo.ilike.%${search}%`);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+        if (data && data.length > 0) {
+          allData = [...allData, ...data];
+          if (data.length < batchSize) hasMore = false;
+          else pageIdx++;
+        } else {
+          hasMore = false;
+        }
+      }
+
+      if (allData.length === 0) {
+        showAlert('Aviso', 'Nenhum vendedor encontrado para exportar.');
+        return;
+      }
+
+      const rows = allData.map(v => ({
+        codigo: v.codigo || '-',
+        nome: v.nome || '-',
+        meta: Number(v.meta || 0),
+        meta_diaria: Number(v.meta_diaria || 0),
+        ativo: v.ativo ? 'Ativo' : 'Inativo'
+      }));
+
+      await exportToExcel(
+        'Vendedores',
+        'vendedores',
+        [
+          { header: 'Código', key: 'codigo', align: 'center' },
+          { header: 'Nome', key: 'nome', align: 'left' },
+          { header: 'Meta (R$)', key: 'meta', align: 'right', numFmt: '#,##0.00' },
+          { header: 'Meta Diária (R$)', key: 'meta_diaria', align: 'right', numFmt: '#,##0.00' },
+          { header: 'Status', key: 'ativo', align: 'center' }
+        ],
+        rows
+      );
+    } catch (err: any) {
+      showAlert('Erro', 'Falha ao exportar vendedores: ' + (err?.message || ''), 'danger');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const totalPages = Math.ceil(total / PAGE_SIZE);
 
   return (
@@ -218,9 +283,19 @@ export default function VendedoresList() {
             <h2 style={{ margin: 0 }}>Vendedores</h2>
             <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerencie o cadastro de vendedores do sistema.</p>
           </div>
-          <Link href="/vendedores/novo" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Plus size={18} /> Novo Vendedor
-          </Link>
+          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+            <button
+              className="btn btn-secondary"
+              onClick={handleExport}
+              disabled={exporting || loading}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+            >
+              <Download size={18} /> {exporting ? 'Exportando...' : 'Exportar'}
+            </button>
+            <Link href="/vendedores/novo" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Plus size={18} /> Novo Vendedor
+            </Link>
+          </div>
         </div>
 
         <div className="card" style={{ marginBottom: '2rem', display: 'flex', gap: '1rem', alignItems: 'center' }}>

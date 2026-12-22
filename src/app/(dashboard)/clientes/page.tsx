@@ -2,11 +2,12 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { Edit2, Trash2, Search, Plus, Filter, User, Copy, Check } from 'lucide-react';
+import { Edit2, Trash2, Search, Plus, Filter, User, Copy, Check, Download } from 'lucide-react';
 import Link from 'next/link';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SortableTh } from '@/components/SortableTh';
 import { Pagination } from '@/components/Pagination';
+import { exportToExcel } from '@/lib/exportExcel';
 
 const PAGE_SIZE = 50;
 
@@ -18,6 +19,7 @@ export default function ClientesList() {
   const [total, setTotal] = useState(0);
   const [nivel, setNivel] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   type ClienteSortField = 'nome' | 'cpf' | 'email' | 'telefone';
   const [sortField, setSortField] = useState<ClienteSortField | null>('nome');
@@ -142,6 +144,170 @@ export default function ClientesList() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      let allData: any[] = [];
+      let pageIdx = 0;
+      const batchSize = 1000;
+      let hasMore = true;
+
+      while (hasMore) {
+        let query = supabase
+          .from('clientes')
+          .select('*')
+          .order(sortField || 'nome', { ascending: sortField ? sortDirection === 'asc' : true })
+          .range(pageIdx * batchSize, (pageIdx + 1) * batchSize - 1);
+
+        if (search) {
+          query = query.or(`nome.ilike.%${search}%,cpf.ilike.%${search}%`);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+        if (data && data.length > 0) {
+          allData = [...allData, ...data];
+          if (data.length < batchSize) hasMore = false;
+          else pageIdx++;
+        } else {
+          hasMore = false;
+        }
+      }
+
+      if (allData.length === 0) {
+        showAlert('Aviso', 'Nenhum cliente encontrado para exportar.');
+        return;
+      }
+
+      const { data: telData } = await supabase
+        .from('telefones')
+        .select('cliente_id, telefone, tipo');
+
+      const telByClient = new Map<string, string[]>();
+      (telData || []).forEach((t: any) => {
+        if (!t.cliente_id || !t.telefone) return;
+        const label = t.tipo ? `${t.telefone} (${t.tipo})` : String(t.telefone);
+        if (!telByClient.has(t.cliente_id)) telByClient.set(t.cliente_id, []);
+        telByClient.get(t.cliente_id)!.push(label);
+      });
+
+      const formatDateBR = (val: any) => {
+        if (!val) return '';
+        const d = new Date(String(val).includes('T') ? val : `${val}T12:00:00`);
+        return isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR');
+      };
+
+      const rows = allData.map(c => ({
+        nome: c.nome || '',
+        cpf: c.cpf || '',
+        tipo_cliente: c.tipo_cliente || '',
+        data_nascimento: formatDateBR(c.data_nascimento),
+        sexo: c.sexo || '',
+        estado_civil: c.estado_civil || '',
+        naturalidade: c.naturalidade || '',
+        nacionalidade: c.nacionalidade || '',
+        email: c.email || '',
+        telefones: (telByClient.get(c.id) || []).join(' | '),
+        nome_pai: c.nome_pai || '',
+        nome_mae: c.nome_mae || '',
+        conjuge: c.conjuge || '',
+        rg: c.rg || '',
+        uf_rg: c.uf_rg || '',
+        orgao_expedidor: c.orgao_expedidor || '',
+        data_emissao_rg: formatDateBR(c.data_emissao_rg),
+        cep: c.cep || '',
+        endereco: c.endereco || '',
+        numero: c.numero || '',
+        complemento: c.complemento || '',
+        bairro: c.bairro || '',
+        cidade: c.cidade || '',
+        estado: c.estado || '',
+        ocupacao: c.ocupacao || '',
+        ocupacao_detalhe: c.ocupacao_detalhe || '',
+        especie: c.especie || '',
+        data_admissao: formatDateBR(c.data_admissao),
+        salario: c.salario !== null && c.salario !== undefined && c.salario !== '' ? Number(c.salario) : '',
+        banco: c.banco || '',
+        tipo_conta: c.tipo_conta || '',
+        agencia: c.agencia || '',
+        agencia_dv: c.agencia_dv || '',
+        conta: c.conta || '',
+        conta_dv: c.conta_dv || '',
+        op: c.op || '',
+        dia_util: c.dia_util || '',
+        forma_credito: c.forma_credito === 'pix' ? 'PIX' : c.forma_credito ? 'Crédito em Conta' : '',
+        credito_banco: c.credito_banco || '',
+        credito_tipo_conta: c.credito_tipo_conta || '',
+        credito_agencia: c.credito_agencia || '',
+        credito_agencia_dv: c.credito_agencia_dv || '',
+        credito_conta: c.credito_conta || '',
+        credito_conta_dv: c.credito_conta_dv || '',
+        pix_tipo_chave: c.pix_tipo_chave || '',
+        pix_chave: c.pix_chave || '',
+        created_at: c.created_at ? new Date(c.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : ''
+      }));
+
+      await exportToExcel(
+        'Clientes',
+        'clientes',
+        [
+          { header: 'Nome', key: 'nome', align: 'left' },
+          { header: 'CPF', key: 'cpf', align: 'center' },
+          { header: 'Tipo Cliente', key: 'tipo_cliente', align: 'center' },
+          { header: 'Data Nascimento', key: 'data_nascimento', align: 'center' },
+          { header: 'Sexo', key: 'sexo', align: 'center' },
+          { header: 'Estado Civil', key: 'estado_civil', align: 'center' },
+          { header: 'Naturalidade', key: 'naturalidade', align: 'left' },
+          { header: 'Nacionalidade', key: 'nacionalidade', align: 'left' },
+          { header: 'E-mail', key: 'email', align: 'left' },
+          { header: 'Telefones', key: 'telefones', align: 'left' },
+          { header: 'Nome do Pai', key: 'nome_pai', align: 'left' },
+          { header: 'Nome da Mãe', key: 'nome_mae', align: 'left' },
+          { header: 'Cônjuge', key: 'conjuge', align: 'left' },
+          { header: 'RG', key: 'rg', align: 'center' },
+          { header: 'UF RG', key: 'uf_rg', align: 'center' },
+          { header: 'Órgão Expedidor', key: 'orgao_expedidor', align: 'center' },
+          { header: 'Data Emissão RG', key: 'data_emissao_rg', align: 'center' },
+          { header: 'CEP', key: 'cep', align: 'center' },
+          { header: 'Endereço', key: 'endereco', align: 'left' },
+          { header: 'Número', key: 'numero', align: 'center' },
+          { header: 'Complemento', key: 'complemento', align: 'left' },
+          { header: 'Bairro', key: 'bairro', align: 'left' },
+          { header: 'Cidade', key: 'cidade', align: 'left' },
+          { header: 'Estado', key: 'estado', align: 'center' },
+          { header: 'Ocupação', key: 'ocupacao', align: 'left' },
+          { header: 'Detalhe Ocupação', key: 'ocupacao_detalhe', align: 'left' },
+          { header: 'Espécie', key: 'especie', align: 'center' },
+          { header: 'Data Admissão', key: 'data_admissao', align: 'center' },
+          { header: 'Salário (R$)', key: 'salario', align: 'right', numFmt: '#,##0.00' },
+          { header: 'Banco (Débito)', key: 'banco', align: 'left' },
+          { header: 'Tipo Conta (Débito)', key: 'tipo_conta', align: 'center' },
+          { header: 'Agência (Débito)', key: 'agencia', align: 'center' },
+          { header: 'DV Agência (Débito)', key: 'agencia_dv', align: 'center' },
+          { header: 'Conta (Débito)', key: 'conta', align: 'center' },
+          { header: 'DV Conta (Débito)', key: 'conta_dv', align: 'center' },
+          { header: 'OP (Débito)', key: 'op', align: 'center' },
+          { header: 'Dia Útil', key: 'dia_util', align: 'center' },
+          { header: 'Forma Recebimento', key: 'forma_credito', align: 'center' },
+          { header: 'Banco (Crédito)', key: 'credito_banco', align: 'left' },
+          { header: 'Tipo Conta (Crédito)', key: 'credito_tipo_conta', align: 'center' },
+          { header: 'Agência (Crédito)', key: 'credito_agencia', align: 'center' },
+          { header: 'DV Agência (Crédito)', key: 'credito_agencia_dv', align: 'center' },
+          { header: 'Conta (Crédito)', key: 'credito_conta', align: 'center' },
+          { header: 'DV Conta (Crédito)', key: 'credito_conta_dv', align: 'center' },
+          { header: 'Tipo Chave PIX', key: 'pix_tipo_chave', align: 'center' },
+          { header: 'Chave PIX', key: 'pix_chave', align: 'left' },
+          { header: 'Data Cadastro', key: 'created_at', align: 'center' }
+        ],
+        rows
+      );
+    } catch (err: any) {
+      showAlert('Erro', 'Falha ao exportar clientes: ' + (err?.message || ''), 'danger');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const totalPages = Math.ceil(total / PAGE_SIZE);
 
   return (
@@ -162,9 +328,19 @@ export default function ClientesList() {
             <h2 style={{ margin: 0 }}>Clientes</h2>
             <p style={{ color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Gerencie o cadastro de clientes do sistema.</p>
           </div>
-          <Link href="/clientes/novo" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Plus size={18} /> Novo Cliente
-          </Link>
+          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+            <button
+              className="btn btn-secondary"
+              onClick={handleExport}
+              disabled={exporting || loading}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+            >
+              <Download size={18} /> {exporting ? 'Exportando...' : 'Exportar'}
+            </button>
+            <Link href="/clientes/novo" className="btn btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Plus size={18} /> Novo Cliente
+            </Link>
+          </div>
         </div>
 
         <div className="card" style={{ marginBottom: '2rem', display: 'flex', gap: '1rem', alignItems: 'center' }}>

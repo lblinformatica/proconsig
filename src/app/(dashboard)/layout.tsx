@@ -5,13 +5,15 @@ import { useRouter, usePathname } from 'next/navigation';
 import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
 import Link from 'next/link';
 import Image from 'next/image';
-import { LogOut, Home, Users, FileText, CheckSquare, BarChart, Menu, Moon, Sun, Bell, CheckCheck, List, AlertCircle, User, History, Percent, ChevronDown, Landmark, Target } from 'lucide-react';
+import { LogOut, Home, Users, FileText, CheckSquare, BarChart, Menu, Moon, Sun, Bell, CheckCheck, List, AlertCircle, User, History, Percent, ChevronDown, Landmark, Target, KeyRound } from 'lucide-react';
+import { ChangePasswordModal } from '@/components/ChangePasswordModal';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [loading, setLoading] = useState(true);
   const [userProfile, setUserProfile] = useState<any>(null);
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
 
   const userProfileIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -812,12 +814,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </>
               )}
             </div>
+            {/* Change Password */}
+            <button
+              onClick={() => setShowChangePasswordModal(true)}
+              className="btn btn-secondary"
+              style={{ padding: '0.5rem', borderRadius: '50%', background: 'transparent', border: 'none', boxShadow: 'none', color: 'var(--color-text-muted)' }}
+              title="Alterar Senha"
+            >
+              <KeyRound size={20} />
+            </button>
           </div>
         </header>
         <div className="dashboard-content">
           {children}
         </div>
       </main>
+      <ChangePasswordModal
+        isOpen={showChangePasswordModal}
+        onClose={() => setShowChangePasswordModal(false)}
+      />
     </div>
   );
 }

@@ -2,12 +2,13 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabaseClient';
-import { ShieldCheck, XCircle, Search, UserCheck, Shield, Edit2, Trash2, UserMinus, BarChart, TrendingUp, LogIn } from 'lucide-react';
+import { ShieldCheck, XCircle, Search, UserCheck, Shield, Edit2, Trash2, UserMinus, BarChart, TrendingUp, LogIn, Download } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { EditUserModal } from '@/components/EditUserModal';
 import { SortableTh } from '@/components/SortableTh';
 import { Pagination } from '@/components/Pagination';
 import { adminChangeUserStatus, adminDeleteUser } from '@/app/actions/admin';
+import { exportToExcel } from '@/lib/exportExcel';
 
 const PAGE_SIZE = 50;
 
@@ -71,6 +72,7 @@ export default function UsuariosPage() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [userToEdit, setUserToEdit] = useState<any>(null);
   const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const handleImpersonate = (usr: any) => {
     showConfirm(
@@ -193,12 +195,88 @@ export default function UsuariosPage() {
     setModalOpen(false);
     setSelectedUser(null);
     setActionType(null);
-  }; const totalPages = Math.ceil(total / PAGE_SIZE);
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      let allData: any[] = [];
+      let pageIdx = 0;
+      const batchSize = 1000;
+      let hasMore = true;
+
+      while (hasMore) {
+        let query = supabase
+          .from('usuarios')
+          .select('*')
+          .order(sortField || 'created_at', { ascending: sortField ? sortDirection === 'asc' : false })
+          .range(pageIdx * batchSize, (pageIdx + 1) * batchSize - 1);
+
+        if (busca) {
+          query = query.or(`nome.ilike.%${busca}%,email.ilike.%${busca}%`);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+        if (data && data.length > 0) {
+          allData = [...allData, ...data];
+          if (data.length < batchSize) hasMore = false;
+          else pageIdx++;
+        } else {
+          hasMore = false;
+        }
+      }
+
+      if (allData.length === 0) {
+        showAlert('Aviso', 'Nenhum usuário encontrado para exportar.');
+        return;
+      }
+
+      const rows = allData.map(usr => ({
+        nome: usr.nome || '-',
+        conta: usr.conta || '-',
+        email: usr.email || '-',
+        nivel: usr.nivel || '-',
+        logado: isOnline(usr.ultima_atividade) ? 'Sim' : 'Não',
+        ultimo_login: formatLastLogin(usr.ultimo_login),
+        status: usr.status ? String(usr.status).toUpperCase() : '-'
+      }));
+
+      await exportToExcel(
+        'Usuários',
+        'usuarios',
+        [
+          { header: 'Nome', key: 'nome', align: 'left' },
+          { header: 'Conta', key: 'conta', align: 'left' },
+          { header: 'E-mail', key: 'email', align: 'left' },
+          { header: 'Perfil', key: 'nivel', align: 'center' },
+          { header: 'Logado', key: 'logado', align: 'center' },
+          { header: 'Último Login', key: 'ultimo_login', align: 'center' },
+          { header: 'Status', key: 'status', align: 'center' }
+        ],
+        rows
+      );
+    } catch (err: any) {
+      showAlert('Erro', 'Falha ao exportar usuários: ' + (err?.message || ''), 'danger');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const totalPages = Math.ceil(total / PAGE_SIZE);
 
   return (
     <div className="animate-fade-in">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem', flexWrap: 'wrap', gap: '1rem' }}>
         <h2 style={{ margin: 0 }}>Gerenciamento de Usuários</h2>
+        <button
+          className="btn btn-secondary"
+          onClick={handleExport}
+          disabled={exporting || loading}
+          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+        >
+          <Download size={18} /> {exporting ? 'Exportando...' : 'Exportar'}
+        </button>
       </div>
 
       <div className="card" style={{ marginBottom: '2rem', display: 'flex', gap: '1rem', alignItems: 'center' }}>

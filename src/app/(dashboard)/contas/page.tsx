@@ -2,11 +2,12 @@
 
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
-import { Edit2, Trash2, Search, Plus, Landmark, X, Filter } from 'lucide-react';
+import { Edit2, Trash2, Search, Plus, Landmark, X, Filter, Download } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SortableTh } from '@/components/SortableTh';
 import { useRouter } from 'next/navigation';
 import { formatGrupoLabel } from '@/lib/formatters';
+import { exportToExcel } from '@/lib/exportExcel';
 
 export interface Conta {
   id: number;
@@ -34,6 +35,7 @@ export default function ContasPage() {
   const [grupoFilter, setGrupoFilter] = useState('');
   const [credoraFilter, setCredoraFilter] = useState('');
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   type ContaSortField = 'grupo' | 'nome_grupo' | 'conta_ativacao' | 'empresa_ativacao' | 'empresa_credora' | 'exibir_bordero';
   const [sortField, setSortField] = useState<ContaSortField | null>('empresa_ativacao');
@@ -390,6 +392,40 @@ export default function ContasPage() {
       }
     });
 
+  const handleExport = async () => {
+    if (filteredContas.length === 0) {
+      showAlert('Aviso', 'Nenhuma conta encontrada para exportar.');
+      return;
+    }
+    setExporting(true);
+    try {
+      const rows = filteredContas.map(c => ({
+        grupo: formatGrupoLabel(c.grupo, c.nome_grupo),
+        conta_ativacao: c.conta_ativacao,
+        empresa_ativacao: c.empresa_ativacao || '-',
+        empresa_credora: c.empresa_credora || '-',
+        exibir_bordero: c.exibir_bordero !== false ? 'Sim' : 'Não'
+      }));
+
+      await exportToExcel(
+        'Contas',
+        'contas_ativacao',
+        [
+          { header: 'Grupo', key: 'grupo', align: 'left' },
+          { header: 'Conta Ativação', key: 'conta_ativacao', align: 'center' },
+          { header: 'Empresa Ativação', key: 'empresa_ativacao', align: 'left' },
+          { header: 'Empresa Credora', key: 'empresa_credora', align: 'left' },
+          { header: 'Exibir Borderô', key: 'exibir_bordero', align: 'center' }
+        ],
+        rows
+      );
+    } catch (err: any) {
+      showAlert('Erro', 'Falha ao exportar contas: ' + (err?.message || ''), 'danger');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <>
       <ConfirmModal
@@ -568,15 +604,25 @@ export default function ContasPage() {
                 : 'Consulte as contas de ativação, grupos e empresas credoras vinculadas às vendas.'}
             </p>
           </div>
-          {isAdmin && (
+          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
             <button
-              onClick={handleOpenAdd}
-              className="btn btn-primary"
+              onClick={handleExport}
+              className="btn btn-secondary"
+              disabled={exporting || loading}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
             >
-              <Plus size={18} /> Nova Conta
+              <Download size={18} /> {exporting ? 'Exportando...' : 'Exportar'}
             </button>
-          )}
+            {isAdmin && (
+              <button
+                onClick={handleOpenAdd}
+                className="btn btn-primary"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
+              >
+                <Plus size={18} /> Nova Conta
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Filter Card */}

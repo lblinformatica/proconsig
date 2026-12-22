@@ -2,11 +2,12 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
-import { Edit2, Trash2, Search, Plus, Percent, Check, X } from 'lucide-react';
+import { Edit2, Trash2, Search, Plus, Percent, Check, X, Download } from 'lucide-react';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SortableTh } from '@/components/SortableTh';
 import { useRouter } from 'next/navigation';
 import { Coeficiente } from '@/lib/coeficientes';
+import { exportToExcel } from '@/lib/exportExcel';
 
 export default function CoeficientesPage() {
   const router = useRouter();
@@ -15,6 +16,7 @@ export default function CoeficientesPage() {
   const [search, setSearch] = useState('');
   const [nivel, setNivel] = useState('');
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   type CoefSortField = 'prazo' | 'coef_min' | 'coef_max' | 'min_parcelas_refin' | 'ativo';
   const [sortField, setSortField] = useState<CoefSortField | null>('prazo');
@@ -284,6 +286,40 @@ export default function CoeficientesPage() {
       return dir * (Number(a[sortField] ?? 0) - Number(b[sortField] ?? 0));
     });
 
+  const handleExport = async () => {
+    if (filteredCoeficientes.length === 0) {
+      showAlert('Aviso', 'Nenhum coeficiente encontrado para exportar.');
+      return;
+    }
+    setExporting(true);
+    try {
+      const rows = filteredCoeficientes.map(c => ({
+        prazo: `${c.prazo}x`,
+        coef_min: Number(c.coef_min || 0),
+        coef_max: Number(c.coef_max || 0),
+        min_parcelas_refin: c.min_parcelas_refin ?? 0,
+        ativo: c.ativo ? 'Ativo' : 'Inativo'
+      }));
+
+      await exportToExcel(
+        'Coeficientes',
+        'coeficientes',
+        [
+          { header: 'Prazo', key: 'prazo', align: 'center' },
+          { header: 'Coef. Mínimo', key: 'coef_min', align: 'center', numFmt: '0.000000' },
+          { header: 'Coef. Máximo', key: 'coef_max', align: 'center', numFmt: '0.000000' },
+          { header: 'Mín. Parcelas Refin', key: 'min_parcelas_refin', align: 'center' },
+          { header: 'Status', key: 'ativo', align: 'center' }
+        ],
+        rows
+      );
+    } catch (err: any) {
+      showAlert('Erro', 'Falha ao exportar coeficientes: ' + (err?.message || ''), 'danger');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <>
       <ConfirmModal
@@ -432,13 +468,23 @@ export default function CoeficientesPage() {
               Gerencie a tabela de prazos e coeficientes para cálculo automático de prazo nas vendas.
             </p>
           </div>
-          <button
-            onClick={handleOpenAdd}
-            className="btn btn-primary"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
-          >
-            <Plus size={18} /> Novo Coeficiente
-          </button>
+          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+            <button
+              onClick={handleExport}
+              className="btn btn-secondary"
+              disabled={exporting || loading}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
+            >
+              <Download size={18} /> {exporting ? 'Exportando...' : 'Exportar'}
+            </button>
+            <button
+              onClick={handleOpenAdd}
+              className="btn btn-primary"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
+            >
+              <Plus size={18} /> Novo Coeficiente
+            </button>
+          </div>
         </div>
 
         {/* Filter Card */}
