@@ -29,6 +29,7 @@ import { getCampaignPeriod } from '@/lib/campanha';
 
 interface ContratoConfronto {
   operacao: string;
+  tipo_venda: 'Refin' | 'Nova Venda';
   cpf: string;
   nome_cliente: string;
   vendedor_original: string;
@@ -66,6 +67,7 @@ interface ResumoVendedor {
   valor_pendente: number;
   saldo_parcelas_pendentes: number;
   valor_vendido: number;
+  meta_cadastrada: number;
 }
 
 const PAGE_SIZE = 30;
@@ -74,6 +76,8 @@ export default function RelatorioVendedorPage() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [contratos, setContratos] = useState<ContratoConfronto[]>([]);
+  const [novasVendas, setNovasVendas] = useState<ContratoConfronto[]>([]);
+  const [tipoOperacao, setTipoOperacao] = useState<'REFIN' | 'NOVO'>('REFIN');
   const [vendedores, setVendedores] = useState<any[]>([]);
   const [userNivel, setUserNivel] = useState<string>('operacional');
   const [vendasCarteiraMap, setVendasCarteiraMap] = useState<Record<string, { qtd: number; valor: number }>>({});
@@ -92,6 +96,7 @@ export default function RelatorioVendedorPage() {
     | 'situacao'
     | 'vendedor'
     | 'operacao'
+    | 'tipo_venda'
     | 'cpf'
     | 'nome_cliente'
     | 'inadimplente'
@@ -194,7 +199,7 @@ export default function RelatorioVendedorPage() {
       const { data: vData } = await supabase
         .schema(DB_SCHEMA)
         .from('vendedores')
-        .select('id, codigo, nome')
+        .select('id, codigo, nome, meta')
         .order('codigo', { ascending: true });
 
       const vendList = vData || [];
@@ -225,7 +230,7 @@ export default function RelatorioVendedorPage() {
         fetchMetasFromOperacoes(),
         fetchAllRows(
           'vendas',
-          'id, venda_id, cpf, codigo_operacao, contrato, operacao, corretor, carteira, valor, abat, status, created_at, empresa_ativacao, empresa_credora, conta_ativacao, grupo'
+          'id, venda_id, cpf, codigo_operacao, contrato, operacao, corretor, carteira, valor, abat, status, created_at, empresa_ativacao, empresa_credora, conta_ativacao, grupo, parcela, saldo, clientes(nome)'
         ),
         supabase.schema(DB_SCHEMA).from('campanha_metas').select('data_inicial, data_final').eq('id', 1).maybeSingle(),
         supabase.schema(DB_SCHEMA).from('contas').select('grupo, conta_ativacao, empresa_ativacao, empresa_credora'),
@@ -281,13 +286,69 @@ export default function RelatorioVendedorPage() {
       });
       setVendasCarteiraMap(carteiraAgg);
 
-      // 3. Mapear vendas por número de operação/contrato
+      // 3. Mapear vendas por número de operação/contrato (somente REFIN ou sem tipo definido)
       const vendasMap = new Map<string, any>();
+      const novasVendasList: ContratoConfronto[] = [];
+
       allVendas.forEach((v: any) => {
+        const opType = String(v.operacao || '').trim().toUpperCase();
+        if (opType === 'NOVO') {
+          const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
+          if (!isPago) return;
+          if (v.created_at) {
+            const t = new Date(v.created_at).getTime();
+            if (t < startTime || t > endTime) return;
+          }
+          const vendResolved = resolveVendedor(v.carteira || v.corretor || '');
+          const contaAtiv = v.conta_ativacao ? String(v.conta_ativacao).trim() : '';
+          const grupoRaw = v.grupo !== undefined && v.grupo !== null ? String(v.grupo).trim() : '';
+          const contaInfo =
+            (grupoRaw && contaAtiv ? contasByGroupAndNum.get(`${grupoRaw}::${contaAtiv}`) : undefined) ||
+            (contaAtiv ? contasByNum.get(contaAtiv) : undefined);
+          const clienteRel = Array.isArray(v.clientes) ? v.clientes[0] : v.clientes;
+          const rawCpf = String(v.cpf || '').replace(/\D/g, '');
+          const opKey = String(v.codigo_operacao || v.contrato || '-').trim();
+
+          novasVendasList.push({
+            operacao: opKey,
+            tipo_venda: 'Nova Venda',
+            cpf: v.cpf || '-',
+            nome_cliente: clienteRel?.nome || '-',
+            vendedor_original: v.carteira || v.corretor || '-',
+            vendedor_formatado: vendResolved.formatted,
+            vendedor_codigo: vendResolved.codigo,
+            convenio: '-',
+            empresa_credora: (v.empresa_credora ? String(v.empresa_credora).trim() : '') || contaInfo?.empresa_credora || '-',
+            empresa_ativacao: (v.empresa_ativacao ? String(v.empresa_ativacao).trim() : '') || contaInfo?.empresa_ativacao || '-',
+            conta_ativacao: contaAtiv || '-',
+            valor_contrato: parseNumeric(v.valor),
+            parcela_valor: parseNumeric(v.parcela),
+            qtd_parcelas: 0,
+            soma_parcelas: parseNumeric(v.saldo),
+            saldo_liquido: parseNumeric(v.abat || v.valor),
+            vencimento: '',
+            vendido: true,
+            inadimplente: Boolean(rawCpf && inadSet.has(rawCpf)),
+            venda_uuid: v.id || undefined,
+            venda_id: v.venda_id || undefined,
+            data_venda: v.created_at || undefined,
+            status_venda: v.status || undefined,
+            valor_venda: parseNumeric(v.valor),
+            liquido_venda: parseNumeric(v.abat)
+          });
+          return;
+        }
+
         const codOp = v.codigo_operacao ? String(v.codigo_operacao).trim() : '';
         const numContrato = v.contrato ? String(v.contrato).trim() : '';
         if (codOp) vendasMap.set(codOp, v);
         if (numContrato && !vendasMap.has(numContrato)) vendasMap.set(numContrato, v);
+      });
+
+      novasVendasList.sort((a, b) => {
+        const cmpVend = a.vendedor_formatado.localeCompare(b.vendedor_formatado);
+        if (cmpVend !== 0) return cmpVend;
+        return Number(b.operacao) - Number(a.operacao);
       });
 
       // 4. Construir lista confrontada (1 registro por operação em metas)
@@ -327,6 +388,7 @@ export default function RelatorioVendedorPage() {
 
         resultado.push({
           operacao: opKey,
+          tipo_venda: 'Refin',
           cpf: m.cpf || '-',
           nome_cliente: m.nome_cliente || '-',
           vendedor_original: m.vendedor || '-',
@@ -362,6 +424,7 @@ export default function RelatorioVendedorPage() {
 
       // Filtrar pelo vendedor vinculado caso o usuário seja financeiro, vendedor ou operacional
       let resultadoFinal = resultado;
+      let novasVendasFinal = novasVendasList;
       if (userNivel === 'financeiro' || userNivel === 'vendedor') {
         if (userVendedorVinculado && userVendedorVinculado.trim() !== '') {
           const codTarget = userVendedorVinculado.trim().toUpperCase();
@@ -372,9 +435,13 @@ export default function RelatorioVendedorPage() {
           resultadoFinal = resultado.filter(
             item => item.vendedor_codigo.trim().toUpperCase() === codTarget
           );
+          novasVendasFinal = novasVendasList.filter(
+            item => item.vendedor_codigo.trim().toUpperCase() === codTarget
+          );
         } else {
           setLockedVendedor(null);
           resultadoFinal = [];
+          novasVendasFinal = [];
           setModalAlert({
             isOpen: true,
             title: 'Vendedor não vinculado',
@@ -392,6 +459,9 @@ export default function RelatorioVendedorPage() {
           resultadoFinal = resultado.filter(
             item => item.vendedor_codigo.trim().toUpperCase() === codTarget
           );
+          novasVendasFinal = novasVendasList.filter(
+            item => item.vendedor_codigo.trim().toUpperCase() === codTarget
+          );
         } else {
           setLockedVendedor(null);
         }
@@ -400,6 +470,7 @@ export default function RelatorioVendedorPage() {
       }
 
       setContratos(resultadoFinal);
+      setNovasVendas(novasVendasFinal);
     } catch (err: any) {
       console.error('Erro ao confrontar operações e vendas:', err);
       setModalAlert({
@@ -416,19 +487,32 @@ export default function RelatorioVendedorPage() {
     carregarConfronto();
   }, [carregarConfronto]);
 
+  const activeContratos = useMemo(() => {
+    return tipoOperacao === 'NOVO' ? novasVendas : contratos;
+  }, [tipoOperacao, novasVendas, contratos]);
+
+  const resumoTiposCards = useMemo(() => {
+    const elegiveisRefin = contratos.filter(c => !c.inadimplente);
+    const refinQtd = elegiveisRefin.length;
+    const refinValor = elegiveisRefin.reduce((acc, c) => acc + c.valor_contrato, 0);
+    const novoQtd = novasVendas.length;
+    const novoValor = novasVendas.reduce((acc, c) => acc + c.valor_contrato, 0);
+    return { refinQtd, refinValor, novoQtd, novoValor };
+  }, [contratos, novasVendas]);
+
   // Lista única de vendedores presentes nas operações
   const vendedoresUnicos = useMemo(() => {
     const sets = new Set<string>();
     if (lockedVendedor) sets.add(lockedVendedor);
-    contratos.forEach(c => {
+    activeContratos.forEach(c => {
       if (c.vendedor_formatado) sets.add(c.vendedor_formatado);
     });
     return Array.from(sets).sort((a, b) => a.localeCompare(b));
-  }, [contratos, lockedVendedor]);
+  }, [activeContratos, lockedVendedor]);
 
   // Filtragem principal (sem o filtro de situação para calcular os cards de resumo do vendedor selecionado)
   const contratosBaseFiltrados = useMemo(() => {
-    return contratos.filter(c => {
+    return activeContratos.filter(c => {
       if (vendedorFilter !== 'todos' && c.vendedor_formatado !== vendedorFilter) return false;
       if (vendedorNomeSearch.trim() && !c.vendedor_formatado.toLowerCase().includes(vendedorNomeSearch.trim().toLowerCase())) return false;
       if (search.trim()) {
@@ -441,7 +525,7 @@ export default function RelatorioVendedorPage() {
       }
       return true;
     });
-  }, [contratos, vendedorFilter, vendedorNomeSearch, search]);
+  }, [activeContratos, vendedorFilter, vendedorNomeSearch, search]);
 
   // Totais gerais dos cards (desconsidera CPFs inadimplentes para os valores de meta)
   const kpis = useMemo(() => {
@@ -450,11 +534,14 @@ export default function RelatorioVendedorPage() {
     const vendidos = elegiveisMeta.filter(c => c.vendido).length;
     const pendentes = total - vendidos;
     const percVendido = total > 0 ? (vendidos / total) * 100 : 0;
+    const somaVendido = elegiveisMeta
+      .filter(c => c.vendido)
+      .reduce((acc, c) => acc + c.valor_contrato, 0);
     const somaSaldoPendente = elegiveisMeta
       .filter(c => !c.vendido)
       .reduce((acc, c) => acc + c.soma_parcelas, 0);
 
-    return { total, vendidos, pendentes, percVendido, somaSaldoPendente };
+    return { total, vendidos, pendentes, percVendido, somaVendido, somaSaldoPendente };
   }, [contratosBaseFiltrados]);
 
   // Resumo agrupado por Vendedor (desconsidera CPFs inadimplentes para os valores de meta)
@@ -462,7 +549,18 @@ export default function RelatorioVendedorPage() {
     const map = new Map<string, ResumoVendedor>();
     let totalGeralContratos = 0;
 
-    contratos.forEach(c => {
+    const getMetaCadastrada = (vendedorCod: string, vendedorFormatado: string) => {
+      const codUpper = (vendedorCod || '').trim().toUpperCase();
+      const fmtUpper = (vendedorFormatado || '').trim().toUpperCase();
+      const found = vendedores.find((v: any) => {
+        const vCod = String(v.codigo || '').trim().toUpperCase();
+        const vFmt = `${v.codigo} - ${v.nome}`.trim().toUpperCase();
+        return (codUpper && vCod === codUpper) || vFmt === fmtUpper;
+      });
+      return found ? (Number(found.meta) || 0) : 0;
+    };
+
+    activeContratos.forEach(c => {
       if (c.inadimplente) return;
       totalGeralContratos += 1;
       const key = c.vendedor_formatado;
@@ -478,7 +576,8 @@ export default function RelatorioVendedorPage() {
           valor_total: 0,
           valor_pendente: 0,
           saldo_parcelas_pendentes: 0,
-          valor_vendido: 0
+          valor_vendido: 0,
+          meta_cadastrada: getMetaCadastrada(c.vendedor_codigo, key)
         });
       }
       const item = map.get(key)!;
@@ -506,7 +605,7 @@ export default function RelatorioVendedorPage() {
       : list;
 
     return filteredList.sort((a, b) => a.vendedor.localeCompare(b.vendedor));
-  }, [contratos, vendedorNomeSearch]);
+  }, [activeContratos, vendedorNomeSearch, vendedores]);
 
   // Lista final aplicando o filtro de Situação (Falta Vender / Já Vendidos / Todos) e ordenação
   const contratosExibidos = useMemo(() => {
@@ -532,6 +631,8 @@ export default function RelatorioVendedorPage() {
           return a.vendedor_formatado.localeCompare(b.vendedor_formatado, 'pt-BR') * dir;
         case 'operacao':
           return (Number(a.operacao) - Number(b.operacao)) * dir;
+        case 'tipo_venda':
+          return a.tipo_venda.localeCompare(b.tipo_venda, 'pt-BR') * dir;
         case 'cpf':
           return a.cpf.localeCompare(b.cpf) * dir;
         case 'nome_cliente':
@@ -560,7 +661,7 @@ export default function RelatorioVendedorPage() {
   // Resetar página quando filtros mudam
   useEffect(() => {
     setPage(0);
-  }, [vendedorFilter, vendedorNomeSearch, situacaoFilter, search]);
+  }, [vendedorFilter, vendedorNomeSearch, situacaoFilter, search, tipoOperacao]);
 
   const paginatedContratos = useMemo(() => {
     const start = page * PAGE_SIZE;
@@ -802,51 +903,86 @@ export default function RelatorioVendedorPage() {
           </button>
         </div>
 
-        {/* KPI Cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+        {/* Cards de Separação: Refin vs Nova Venda */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
           <div
-            onClick={() => setSituacaoFilter('todos')}
+            onClick={() => {
+              setTipoOperacao('REFIN');
+              if (situacaoFilter === 'todos') setSituacaoFilter('pendentes');
+            }}
             className="card"
             style={{
               padding: '1.1rem 1.25rem',
               cursor: 'pointer',
-              border: situacaoFilter === 'todos' ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
+              border: tipoOperacao === 'REFIN' ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
+              backgroundColor: tipoOperacao === 'REFIN' ? 'rgba(249, 115, 22, 0.04)' : undefined,
               transition: 'all 0.15s'
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--color-text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
-              <span>Total de Contratos</span>
-              <Layers size={18} style={{ color: 'var(--color-primary)' }} />
+              <span>Refin</span>
+              <Target size={18} style={{ color: 'var(--color-primary)' }} />
             </div>
-            <div style={{ fontSize: '1.65rem', fontWeight: 700, marginTop: '0.35rem' }}>
-              {loading ? '...' : kpis.total}
+            <div style={{ fontSize: '1.45rem', fontWeight: 700, marginTop: '0.35rem', color: 'var(--color-text-primary)' }}>
+              {loading ? '...' : resumoTiposCards.refinValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
-              Contratos únicos na base de metas
+              {loading ? '...' : `${resumoTiposCards.refinQtd} contrato(s) de refinanciamento`}
             </div>
           </div>
 
           <div
-            onClick={() => setSituacaoFilter('pendentes')}
+            onClick={() => {
+              setTipoOperacao('NOVO');
+              if (situacaoFilter === 'pendentes') setSituacaoFilter('todos');
+            }}
             className="card"
             style={{
               padding: '1.1rem 1.25rem',
               cursor: 'pointer',
-              border: situacaoFilter === 'pendentes' ? '2px solid var(--color-warning)' : '1px solid var(--color-border)',
+              border: tipoOperacao === 'NOVO' ? '2px solid var(--color-success)' : '1px solid var(--color-border)',
+              backgroundColor: tipoOperacao === 'NOVO' ? 'rgba(16, 185, 129, 0.04)' : undefined,
               transition: 'all 0.15s'
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--color-text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
-              <span>Pendentes</span>
-              <Clock size={18} style={{ color: 'var(--color-warning)' }} />
+              <span>Nova Venda</span>
+              <CheckCircle2 size={18} style={{ color: 'var(--color-success)' }} />
             </div>
-            <div style={{ fontSize: '1.65rem', fontWeight: 700, marginTop: '0.35rem', color: 'var(--color-warning)' }}>
-              {loading ? '...' : kpis.pendentes}
+            <div style={{ fontSize: '1.45rem', fontWeight: 700, marginTop: '0.35rem', color: 'var(--color-success)' }}>
+              {loading ? '...' : resumoTiposCards.novoValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
-              Saldo em parcelas: <strong>R$ {kpis.somaSaldoPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+              {loading ? '...' : `${resumoTiposCards.novoQtd} nova(s) venda(s) realizada(s) no período`}
             </div>
           </div>
+        </div>
+
+        {/* KPI Cards */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+          {tipoOperacao === 'REFIN' && (
+            <div
+              onClick={() => setSituacaoFilter('todos')}
+              className="card"
+              style={{
+                padding: '1.1rem 1.25rem',
+                cursor: 'pointer',
+                border: situacaoFilter === 'todos' ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
+                transition: 'all 0.15s'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--color-text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
+                <span>Total de Contratos</span>
+                <Layers size={18} style={{ color: 'var(--color-primary)' }} />
+              </div>
+              <div style={{ fontSize: '1.65rem', fontWeight: 700, marginTop: '0.35rem' }}>
+                {loading ? '...' : kpis.total}
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+                Contratos únicos na base de metas
+              </div>
+            </div>
+          )}
 
           <div
             onClick={() => setSituacaoFilter('vendidos')}
@@ -866,9 +1002,37 @@ export default function RelatorioVendedorPage() {
               {loading ? '...' : kpis.vendidos}
             </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
-              Conversão: <strong>{kpis.percVendido.toFixed(1).replace('.', ',')}%</strong> concluído
+              {tipoOperacao === 'NOVO' ? (
+                <>Total vendido: <strong>R$ {kpis.somaVendido.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></>
+              ) : (
+                <>Conversão: <strong>{kpis.percVendido.toFixed(1).replace('.', ',')}%</strong> concluído</>
+              )}
             </div>
           </div>
+
+          {tipoOperacao === 'REFIN' && (
+            <div
+              onClick={() => setSituacaoFilter('pendentes')}
+              className="card"
+              style={{
+                padding: '1.1rem 1.25rem',
+                cursor: 'pointer',
+                border: situacaoFilter === 'pendentes' ? '2px solid var(--color-warning)' : '1px solid var(--color-border)',
+                transition: 'all 0.15s'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--color-text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
+                <span>Pendentes</span>
+                <Clock size={18} style={{ color: 'var(--color-warning)' }} />
+              </div>
+              <div style={{ fontSize: '1.65rem', fontWeight: 700, marginTop: '0.35rem', color: 'var(--color-warning)' }}>
+                {loading ? '...' : kpis.pendentes}
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+                Saldo em parcelas: <strong>R$ {kpis.somaSaldoPendente.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Filtro do Nome do Vendedor (Fora e antes do Quadro de Resumo) */}
@@ -969,64 +1133,114 @@ export default function RelatorioVendedorPage() {
                       )}
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.5rem', alignItems: 'start' }}>
-                      {/* Barra 1: Total */}
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
-                          <span>Total (Metas): <strong style={{ color: 'var(--color-text-main)' }}>{r.total_contratos}</strong></span>
-                          <span>Soma: <strong style={{ color: 'var(--color-text-main)' }}>R$ {r.valor_total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--color-bg-body)', borderRadius: '3px', overflow: 'hidden' }}>
-                            <div style={{ width: `${percTotal}%`, height: '100%', backgroundColor: 'var(--color-primary)', borderRadius: '3px', transition: 'width 1s ease' }} />
-                          </div>
-                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-primary)', minWidth: '40px', textAlign: 'right' }}>
-                            {percTotal.toFixed(0)}%
-                          </span>
-                        </div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
-                          Participação no total de contratos: <strong>{r.perc_total_geral.toFixed(1).replace('.', ',')}%</strong>
-                        </div>
-                      </div>
+                    {tipoOperacao === 'NOVO' ? (
+                      (() => {
+                        const metaCad = r.meta_cadastrada || 0;
+                        const percMeta = metaCad > 0 ? Math.min(100, Math.max(0, (r.valor_vendido / metaCad) * 100)) : 0;
+                        const restamValor = Math.max(metaCad - r.valor_vendido, 0);
+                        const percRestamMeta = metaCad > 0 ? Math.min(100, Math.max(0, (restamValor / metaCad) * 100)) : 0;
+                        return (
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.5rem', alignItems: 'start' }}>
+                            {/* Barra 1: Vendas Realizadas */}
+                            <div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
+                                <span>Vendas (Realizadas): <strong style={{ color: 'var(--color-success)' }}>{r.vendidos}</strong></span>
+                                <span>Vendido: <strong style={{ color: 'var(--color-success)' }}>R$ {r.valor_vendido.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--color-bg-body)', borderRadius: '3px', overflow: 'hidden' }}>
+                                  <div style={{ width: `${percMeta}%`, height: '100%', backgroundColor: 'var(--color-success)', borderRadius: '3px', transition: 'width 1s ease' }} />
+                                </div>
+                                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-success)', minWidth: '40px', textAlign: 'right' }}>
+                                  {percMeta.toFixed(0)}%
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+                                Participação nas novas vendas: <strong>{r.perc_total_geral.toFixed(1).replace('.', ',')}%</strong>
+                              </div>
+                            </div>
 
-                      {/* Barra 2: Vendas */}
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
-                          <span>Vendas (Realizadas): <strong style={{ color: 'var(--color-success)' }}>{r.vendidos}</strong></span>
-                          <span>Vendido: <strong style={{ color: 'var(--color-success)' }}>R$ {r.valor_vendido.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--color-bg-body)', borderRadius: '3px', overflow: 'hidden' }}>
-                            <div style={{ width: `${percVendas}%`, height: '100%', backgroundColor: 'var(--color-success)', borderRadius: '3px', transition: 'width 1s ease' }} />
+                            {/* Barra 2: Meta Cadastrada */}
+                            <div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
+                                <span>Meta Cadastrada: <strong style={{ color: 'var(--color-text-main)' }}>R$ {metaCad.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+                                <span>Restam: <strong style={{ color: restamValor > 0 ? 'var(--color-warning)' : 'var(--color-success)' }}>R$ {restamValor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--color-bg-body)', borderRadius: '3px', overflow: 'hidden' }}>
+                                  <div style={{ width: `${percRestamMeta}%`, height: '100%', backgroundColor: 'var(--color-warning)', borderRadius: '3px', transition: 'width 1s ease' }} />
+                                </div>
+                                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-warning)', minWidth: '40px', textAlign: 'right' }}>
+                                  {percRestamMeta.toFixed(0)}%
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+                                Atingido da meta: <strong>{metaCad > 0 ? ((r.valor_vendido / metaCad) * 100).toFixed(1).replace('.', ',') : '0,0'}%</strong>
+                              </div>
+                            </div>
                           </div>
-                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-success)', minWidth: '40px', textAlign: 'right' }}>
-                            {percVendas.toFixed(0)}%
-                          </span>
+                        );
+                      })()
+                    ) : (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.5rem', alignItems: 'start' }}>
+                        {/* Barra 1: Total */}
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
+                            <span>Total (Metas): <strong style={{ color: 'var(--color-text-main)' }}>{r.total_contratos}</strong></span>
+                            <span>Soma: <strong style={{ color: 'var(--color-text-main)' }}>R$ {r.valor_total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--color-bg-body)', borderRadius: '3px', overflow: 'hidden' }}>
+                              <div style={{ width: `${percTotal}%`, height: '100%', backgroundColor: 'var(--color-primary)', borderRadius: '3px', transition: 'width 1s ease' }} />
+                            </div>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-primary)', minWidth: '40px', textAlign: 'right' }}>
+                              {percTotal.toFixed(0)}%
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+                            Participação no total de contratos: <strong>{r.perc_total_geral.toFixed(1).replace('.', ',')}%</strong>
+                          </div>
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
-                          Conversão do vendedor: <strong>{r.perc_concluido.toFixed(1).replace('.', ',')}%</strong>
-                        </div>
-                      </div>
 
-                      {/* Barra 3: Faltam */}
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
-                          <span>Faltam (Pendentes): <strong style={{ color: 'var(--color-warning)' }}>{r.pendentes}</strong></span>
-                          <span>Restam: <strong style={{ color: 'var(--color-warning)' }}>R$ {r.valor_pendente.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--color-bg-body)', borderRadius: '3px', overflow: 'hidden' }}>
-                            <div style={{ width: `${percFaltam}%`, height: '100%', backgroundColor: 'var(--color-warning)', borderRadius: '3px', transition: 'width 1s ease' }} />
+                        {/* Barra 2: Vendas */}
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
+                            <span>Vendas (Realizadas): <strong style={{ color: 'var(--color-success)' }}>{r.vendidos}</strong></span>
+                            <span>Vendido: <strong style={{ color: 'var(--color-success)' }}>R$ {r.valor_vendido.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
                           </div>
-                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-warning)', minWidth: '40px', textAlign: 'right' }}>
-                            {percFaltam.toFixed(0)}%
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--color-bg-body)', borderRadius: '3px', overflow: 'hidden' }}>
+                              <div style={{ width: `${percVendas}%`, height: '100%', backgroundColor: 'var(--color-success)', borderRadius: '3px', transition: 'width 1s ease' }} />
+                            </div>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-success)', minWidth: '40px', textAlign: 'right' }}>
+                              {percVendas.toFixed(0)}%
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+                            Conversão do vendedor: <strong>{r.perc_concluido.toFixed(1).replace('.', ',')}%</strong>
+                          </div>
                         </div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
-                          Pendente da carteira: <strong>{r.perc_pendente.toFixed(1).replace('.', ',')}%</strong>
+
+                        {/* Barra 3: Faltam */}
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
+                            <span>Faltam (Pendentes): <strong style={{ color: 'var(--color-warning)' }}>{r.pendentes}</strong></span>
+                            <span>Restam: <strong style={{ color: 'var(--color-warning)' }}>R$ {r.valor_pendente.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <div style={{ flex: 1, height: '6px', backgroundColor: 'var(--color-bg-body)', borderRadius: '3px', overflow: 'hidden' }}>
+                              <div style={{ width: `${percFaltam}%`, height: '100%', backgroundColor: 'var(--color-warning)', borderRadius: '3px', transition: 'width 1s ease' }} />
+                            </div>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-warning)', minWidth: '40px', textAlign: 'right' }}>
+                              {percFaltam.toFixed(0)}%
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.7rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+                            Pendente da carteira: <strong>{r.perc_pendente.toFixed(1).replace('.', ',')}%</strong>
+                          </div>
                         </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 );
               })}
@@ -1126,16 +1340,17 @@ export default function RelatorioVendedorPage() {
                 <table className="table vendedor-report-table">
                   <thead>
                     <tr>
-                      <SortableTh label="Situação" field="situacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="75px" />
-                      <SortableTh label="Vendedor" field="vendedor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="130px" />
-                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="75px" />
+                      <SortableTh label="Situação" field="situacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="70px" />
+                      <SortableTh label="Vendedor" field="vendedor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="120px" />
+                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="70px" />
+                      <SortableTh label="Tipo" field="tipo_venda" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="80px" />
                       <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="115px" />
-                      <SortableTh label="Cliente" field="nome_cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="160px" />
-                      <SortableTh label="Inadimplente" field="inadimplente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="85px" />
-                      <SortableTh label="Valor Total Contrato" field="valor_contrato" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="115px" />
-                      <SortableTh label="Parcela" field="parcela_valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="80px" />
-                      <SortableTh label="Saldo" field="soma_parcelas" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="85px" />
-                      <SortableTh label="Venda" field="data_venda" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="100px" />
+                      <SortableTh label="Cliente" field="nome_cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="145px" />
+                      <SortableTh label="Inadimplente" field="inadimplente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="80px" />
+                      <SortableTh label="Valor Total Contrato" field="valor_contrato" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="105px" />
+                      <SortableTh label="Parcela" field="parcela_valor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="75px" />
+                      <SortableTh label="Saldo" field="soma_parcelas" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="right" width="80px" />
+                      <SortableTh label="Venda" field="data_venda" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="95px" />
                     </tr>
                   </thead>
                   <tbody>
@@ -1183,6 +1398,9 @@ export default function RelatorioVendedorPage() {
                         </td>
                         <td style={{ textAlign: 'center', color: 'var(--color-primary)' }}>
                           {item.operacao}
+                        </td>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          {item.tipo_venda}
                         </td>
                         <td style={{ whiteSpace: 'nowrap', fontSize: '0.85rem' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>

@@ -42,6 +42,20 @@ export default function DashboardPage() {
   const [userNome, setUserNome] = useState('');
   const [vendedoresProduction, setVendedoresProduction] = useState<any[]>([]);
   const [totalSalesMonth, setTotalSalesMonth] = useState(0);
+  const [tipoOperacao, setTipoOperacao] = useState<'REFIN' | 'NOVO'>('REFIN');
+  const [rawDashData, setRawDashData] = useState<{
+    sellers: any[];
+    sales: any[];
+    ops: any[];
+    clientsCount: number;
+    metasCalcBySellerCode: Map<string, { objetivo: number; vendas: number }>;
+    diasUteisCampanha: number;
+    activeSeller: string;
+    currentNivel?: string;
+    linkedSeller?: string;
+    accountConta?: string;
+    accountNome?: string;
+  } | null>(null);
 
   type RecentVendaSortField = 'cliente' | 'cpf' | 'operacao' | 'valor' | 'status';
   const [sortField, setSortField] = useState<RecentVendaSortField | null>(null);
@@ -190,6 +204,8 @@ export default function DashboardPage() {
       const vendasBaixaMap = new Map<string, any>();
       allVendasBaixaRows.forEach((v: any) => {
         if (!v.status || String(v.status).trim().toLowerCase() !== 'pago') return;
+        const opType = String(v.operacao || '').trim().toUpperCase();
+        if (opType && opType !== 'REFIN') return;
         const codOp = v.codigo_operacao ? String(v.codigo_operacao).trim() : '';
         const numContrato = v.contrato ? String(v.contrato).trim() : '';
         if (codOp) vendasBaixaMap.set(codOp, v);
@@ -281,83 +297,19 @@ export default function DashboardPage() {
       setGroupDistribution(groupDist);
       setRecentVendas(sales.slice(0, 10) as any[]);
       setTotalSalesMonth(totalVendasValor);
-
-      // Produção por Vendedor
-      const todayDateString = new Date().toLocaleDateString('pt-BR');
-
-      const computedProd = sellers
-        .filter(seller => !activeSeller || seller.codigo.toUpperCase() === activeSeller.toUpperCase())
-        .map(seller => {
-          const sSalesAll = sales.filter(s => {
-            if (!s.carteira) return false;
-            return s.carteira.split('-')[0].trim().toUpperCase() === seller.codigo.toUpperCase();
-          });
-          const sSalesPagasComContrato = sSalesAll.filter(s => {
-            const isPago = s.status && String(s.status).trim().toLowerCase() === 'pago';
-            const hasContrato = Boolean(
-              (s.contrato && String(s.contrato).trim() !== '') ||
-              (s.codigo_operacao && String(s.codigo_operacao).trim() !== '')
-            );
-            return isPago && hasContrato;
-          });
-          const totalVendido = sSalesPagasComContrato.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
-
-          const todaySales = sSalesPagasComContrato.filter(s => {
-            return new Date(s.created_at).toLocaleDateString('pt-BR') === todayDateString;
-          });
-          const totalVendidoHoje = todaySales.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
-
-          const sOps = ops.filter(o => {
-            if (!o.vendedor) return false;
-            return o.vendedor.split('-')[0].trim().toUpperCase() === seller.codigo.toUpperCase();
-          });
-          const totalOperacoes = sOps.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
-
-          const metasStats = metasCalcBySellerCode.get(seller.codigo.trim().toUpperCase()) || { objetivo: 0, vendas: 0 };
-          const metaCalculada = metasStats.objetivo;
-          const restamMetas = metasStats.objetivo - metasStats.vendas;
-          const metaDiariaCalculada = restamMetas > 0 ? restamMetas / diasUteisCampanha : 0;
-
-          const metaCadastrada = seller.meta || 0;
-          const meta = metaCadastrada > 0 ? metaCadastrada : metaCalculada;
-          const atingidoPercent = meta > 0 ? (totalVendido / meta) * 100 : 0;
-          const totalPercent = totalVendasValor > 0 ? (totalVendido / totalVendasValor) * 100 : 0;
-          const metaDiariaCadastrada = seller.meta_diaria || 0;
-          const metaDiaria = metaDiariaCadastrada > 0 ? metaDiariaCadastrada : metaDiariaCalculada;
-          const atingidoDiarioPercent = metaDiaria > 0 ? (totalVendidoHoje / metaDiaria) * 100 : 0;
-
-          return {
-            codigo: seller.codigo,
-            nome: seller.nome,
-            meta,
-            metaCadastrada,
-            totalVendido,
-            totalOperacoes,
-            atingidoPercent,
-            totalPercent,
-            metaDiaria,
-            totalVendidoHoje,
-            atingidoDiarioPercent
-          };
-        })
-        .sort((a, b) => b.totalVendido - a.totalVendido)
-        .map((item, idx) => ({ ...item, ranking: idx + 1 }));
-
-      let finalProd = computedProd;
-      if (currentNivel !== 'admin') {
-        if (linkedSeller) {
-          finalProd = computedProd.filter(item =>
-            item.codigo.trim().toUpperCase() === linkedSeller.trim().toUpperCase()
-          );
-        } else if (currentNivel === 'vendedor') {
-          finalProd = computedProd.filter(item =>
-            item.codigo.toUpperCase() === (accountConta || '').toUpperCase() ||
-            item.nome.toUpperCase() === (accountNome || '').toUpperCase()
-          );
-        }
-      }
-
-      setVendedoresProduction(finalProd);
+      setRawDashData({
+        sellers,
+        sales,
+        ops,
+        clientsCount: clientsRes.count || 0,
+        metasCalcBySellerCode,
+        diasUteisCampanha,
+        activeSeller,
+        currentNivel,
+        linkedSeller,
+        accountConta,
+        accountNome
+      });
     } catch (err) {
       console.error('Erro ao atualizar dashboard:', err);
     } finally {
@@ -365,6 +317,147 @@ export default function DashboardPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!rawDashData) return;
+    const {
+      sellers,
+      sales,
+      ops,
+      clientsCount,
+      metasCalcBySellerCode,
+      diasUteisCampanha,
+      activeSeller,
+      currentNivel,
+      linkedSeller,
+      accountConta,
+      accountNome
+    } = rawDashData;
+
+    const todayDateString = new Date().toLocaleDateString('pt-BR');
+    const filteredSalesByType = sales.filter(s => {
+      const opType = String(s.operacao || '').trim().toUpperCase();
+      if (tipoOperacao === 'NOVO') return opType === 'NOVO';
+      return opType !== 'NOVO';
+    });
+    const totalValorTipo = filteredSalesByType.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+    const totalValorPagoTipo = filteredSalesByType
+      .filter(s => s.status && String(s.status).trim().toLowerCase() === 'pago')
+      .reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+
+    const distinctCpfsSales = new Set(filteredSalesByType.map(s => s.cpf).filter(Boolean));
+    if (tipoOperacao === 'NOVO') {
+      const totalOpsCount = filteredSalesByType.length;
+      const ticketMedio = totalOpsCount > 0 ? totalValorTipo / totalOpsCount : 0;
+      const ticketMedioPorCliente = distinctCpfsSales.size > 0 ? totalValorTipo / distinctCpfsSales.size : 0;
+      setMetrics({
+        totalVendasValor: totalValorTipo,
+        clientesTotal: distinctCpfsSales.size,
+        ticketMedio,
+        ticketMedioPorCliente,
+        cpfValidoPercent: 100,
+        totalOperacoes: totalOpsCount
+      });
+    } else {
+      const totalOpsCount = ops.length;
+      const totalOpsVal = ops.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+      const ticketMedio = totalOpsCount > 0 ? totalOpsVal / totalOpsCount : 0;
+      const distinctCpfsOps = new Set(ops.map(o => o.cpf).filter(Boolean));
+      const ticketMedioPorCliente = distinctCpfsOps.size > 0 ? totalOpsVal / distinctCpfsOps.size : 0;
+      const validCpfsCount = ops.filter(o => o.cpf_valido).length;
+      const cpfValidoPercent = totalOpsCount > 0 ? (validCpfsCount / totalOpsCount) * 100 : 100;
+      setMetrics({
+        totalVendasValor: totalValorTipo,
+        clientesTotal: activeSeller ? distinctCpfsSales.size : clientsCount,
+        ticketMedio,
+        ticketMedioPorCliente,
+        cpfValidoPercent,
+        totalOperacoes: totalOpsCount
+      });
+    }
+
+    setRecentVendas(filteredSalesByType.slice(0, 10) as any[]);
+    setTotalSalesMonth(totalValorTipo);
+
+    const computedProd = sellers
+      .filter(seller => !activeSeller || seller.codigo.toUpperCase() === activeSeller.toUpperCase())
+      .map(seller => {
+        const sSalesAll = filteredSalesByType.filter(s => {
+          if (!s.carteira) return false;
+          return s.carteira.split('-')[0].trim().toUpperCase() === seller.codigo.toUpperCase();
+        });
+        const sSalesPagasComContrato = sSalesAll.filter(s => {
+          const isPago = s.status && String(s.status).trim().toLowerCase() === 'pago';
+          const hasContrato = Boolean(
+            (s.contrato && String(s.contrato).trim() !== '') ||
+            (s.codigo_operacao && String(s.codigo_operacao).trim() !== '')
+          );
+          return isPago && (tipoOperacao === 'NOVO' || hasContrato);
+        });
+        const totalVendido = sSalesPagasComContrato.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+
+        const todaySales = sSalesPagasComContrato.filter(s => {
+          return new Date(s.created_at).toLocaleDateString('pt-BR') === todayDateString;
+        });
+        const totalVendidoHoje = todaySales.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+
+        const sOps = ops.filter(o => {
+          if (!o.vendedor) return false;
+          return o.vendedor.split('-')[0].trim().toUpperCase() === seller.codigo.toUpperCase();
+        });
+        const totalOperacoes = sOps.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+
+        const metasStats = metasCalcBySellerCode.get(seller.codigo.trim().toUpperCase()) || { objetivo: 0, vendas: 0 };
+        const metaCalculada = metasStats.objetivo;
+        const restamMetas = metasStats.objetivo - metasStats.vendas;
+        const metaDiariaCalculada = restamMetas > 0 ? restamMetas / diasUteisCampanha : 0;
+
+        const metaCadastrada = seller.meta || 0;
+        const meta = tipoOperacao === 'NOVO' ? metaCadastrada : metaCalculada;
+        const isMetaCadastrada = tipoOperacao === 'NOVO';
+        const atingidoPercent = meta > 0 ? (totalVendido / meta) * 100 : 0;
+        const totalPercent = totalValorPagoTipo > 0 ? (totalVendido / totalValorPagoTipo) * 100 : 0;
+        const restamNovo = Math.max(metaCadastrada - totalVendido, 0);
+        const metaDiariaCadastrada = seller.meta_diaria || 0;
+        const metaDiaria = tipoOperacao === 'NOVO'
+          ? (metaDiariaCadastrada > 0 ? metaDiariaCadastrada : (restamNovo > 0 ? restamNovo / diasUteisCampanha : 0))
+          : metaDiariaCalculada;
+        const atingidoDiarioPercent = metaDiaria > 0 ? (totalVendidoHoje / metaDiaria) * 100 : 0;
+
+        return {
+          codigo: seller.codigo,
+          nome: seller.nome,
+          meta,
+          metaCadastrada: isMetaCadastrada ? metaCadastrada : 0,
+          isMetaCadastrada,
+          totalVendido,
+          totalOperacoes,
+          atingidoPercent,
+          totalPercent,
+          metaDiaria,
+          totalVendidoHoje,
+          atingidoDiarioPercent
+        };
+      })
+      .sort((a, b) => b.totalVendido - a.totalVendido)
+      .map((item, idx) => ({ ...item, ranking: idx + 1 }));
+
+    let finalProd = computedProd;
+    if (currentNivel !== 'admin') {
+      if (linkedSeller) {
+        finalProd = computedProd.filter(item =>
+          item.codigo.trim().toUpperCase() === linkedSeller.trim().toUpperCase()
+        );
+      } else if (currentNivel === 'vendedor') {
+        finalProd = computedProd.filter(item =>
+          item.codigo.toUpperCase() === (accountConta || '').toUpperCase() ||
+          item.nome.toUpperCase() === (accountNome || '').toUpperCase()
+        );
+      }
+    }
+
+    setVendedoresProduction(finalProd);
+  }, [rawDashData, tipoOperacao]);
 
   useEffect(() => {
     const fetchAll = async () => {
@@ -564,6 +657,72 @@ export default function DashboardPage() {
     }
   ];
 
+  const renderTipoOperacaoCards = () => {
+    const sales = rawDashData?.sales || [];
+    const refinSales = sales.filter(s => {
+      const opType = String(s.operacao || '').trim().toUpperCase();
+      const isPago = s.status && String(s.status).trim().toLowerCase() === 'pago';
+      return opType !== 'NOVO' && isPago;
+    });
+    const novoSales = sales.filter(s => {
+      const opType = String(s.operacao || '').trim().toUpperCase();
+      const isPago = s.status && String(s.status).trim().toLowerCase() === 'pago';
+      return opType === 'NOVO' && isPago;
+    });
+    const refinValor = refinSales.reduce((acc, s) => acc + (Number(s.valor) || 0), 0);
+    const novoValor = novoSales.reduce((acc, s) => acc + (Number(s.valor) || 0), 0);
+
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+        <div
+          onClick={() => setTipoOperacao('REFIN')}
+          className="card"
+          style={{
+            padding: '1.1rem 1.25rem',
+            cursor: 'pointer',
+            border: tipoOperacao === 'REFIN' ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
+            backgroundColor: tipoOperacao === 'REFIN' ? 'rgba(249, 115, 22, 0.04)' : undefined,
+            transition: 'all 0.15s'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--color-text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
+            <span>Refin</span>
+            <Target size={18} style={{ color: 'var(--color-primary)' }} />
+          </div>
+          <div style={{ fontSize: '1.45rem', fontWeight: 700, marginTop: '0.35rem', color: 'var(--color-text-main)' }}>
+            {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(refinValor)}
+          </div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+            {refinSales.length} venda(s) de refinanciamento (Meta calculada)
+          </div>
+        </div>
+
+        <div
+          onClick={() => setTipoOperacao('NOVO')}
+          className="card"
+          style={{
+            padding: '1.1rem 1.25rem',
+            cursor: 'pointer',
+            border: tipoOperacao === 'NOVO' ? '2px solid var(--color-success)' : '1px solid var(--color-border)',
+            backgroundColor: tipoOperacao === 'NOVO' ? 'rgba(16, 185, 129, 0.04)' : undefined,
+            transition: 'all 0.15s'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--color-text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
+            <span>Nova Venda</span>
+            <CheckCircle size={18} style={{ color: 'var(--color-success)' }} />
+          </div>
+          <div style={{ fontSize: '1.45rem', fontWeight: 700, marginTop: '0.35rem', color: 'var(--color-success)' }}>
+            {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(novoValor)}
+          </div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+            {novoSales.length} nova(s) venda(s) no período (Meta cadastrada)
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   if (nivel !== 'admin') {
     const formatBrl = (val: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
 
@@ -577,9 +736,11 @@ export default function DashboardPage() {
           {renderFilterCard()}
         </div>
 
+        {renderTipoOperacaoCards()}
+
         <div className="card">
           <h3 style={{ fontSize: '1.1rem', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Target size={18} color="var(--color-primary)" /> Produção por Vendedor
+            <Target size={18} color="var(--color-primary)" /> Produção por Vendedor ({tipoOperacao === 'NOVO' ? 'NOVA VENDA' : 'REFIN'})
           </h3>
           <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
             Acompanhamento de vendas, metas e operações importadas do período selecionado.
@@ -597,7 +758,7 @@ export default function DashboardPage() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
                       <span>Mensal (Vendas): <strong>{formatBrl(item.totalVendido)}</strong></span>
                       <span>
-                        Meta: {item.metaCadastrada > 0 ? (
+                        Meta: {item.isMetaCadastrada ? (
                           <span style={{ color: 'var(--color-warning)', fontWeight: 600 }}>Cadastrada</span>
                         ) : (
                           <span style={{ color: 'var(--color-success)', fontWeight: 600 }}>Dinâmica</span>
@@ -680,6 +841,8 @@ export default function DashboardPage() {
         {renderFilterCard()}
       </div>
 
+      {renderTipoOperacaoCards()}
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.25rem', marginBottom: '2.5rem' }}>
         {cards.map((card, i) => (
           <div key={i} className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', position: 'relative', overflow: 'hidden', padding: '1.25rem' }}>
@@ -703,7 +866,7 @@ export default function DashboardPage() {
         {/* Produção por Vendedor */}
         <div className="card">
           <h3 style={{ fontSize: '1.1rem', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Target size={18} color="var(--color-primary)" /> Produção por Vendedor (REFIN)
+            <Target size={18} color="var(--color-primary)" /> Produção por Vendedor ({tipoOperacao === 'NOVO' ? 'NOVA VENDA' : 'REFIN'})
           </h3>
           <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
             Acompanhamento de vendas, metas e operações importadas do período selecionado.
@@ -723,7 +886,7 @@ export default function DashboardPage() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--color-text-muted)', marginBottom: '0.2rem' }}>
                         <span>Mensal (Vendas): <strong>{formatBrl(item.totalVendido)}</strong></span>
                         <span>
-                          Meta: {item.metaCadastrada > 0 ? (
+                          Meta: {item.isMetaCadastrada ? (
                             <span style={{ color: 'var(--color-warning)', fontWeight: 600 }}>Cadastrada</span>
                           ) : (
                             <span style={{ color: 'var(--color-success)', fontWeight: 600 }}>Dinâmica</span>

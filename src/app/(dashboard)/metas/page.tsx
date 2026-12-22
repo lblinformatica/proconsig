@@ -121,6 +121,7 @@ export default function MetasPage() {
   const [painelExpanded, setPainelExpanded] = useState(true);
   const [painelLoading, setPainelLoading] = useState(true);
   const [allVendasPainel, setAllVendasPainel] = useState<any[]>([]);
+  const [tipoOperacao, setTipoOperacao] = useState<'REFIN' | 'NOVO'>('REFIN');
 
   type PainelSortField = 'vendedor' | 'objetivo' | 'vendas' | 'restam' | 'atingido' | 'objetivoDiario';
   const [painelSortField, setPainelSortField] = useState<PainelSortField | null>('vendedor');
@@ -135,7 +136,7 @@ export default function MetasPage() {
     }
   };
 
-  type MetasSortField = 'operacao' | 'vencimento' | 'cpf' | 'cliente_cadastrado' | 'vendedor' | 'cpf_valido' | 'restam' | 'parcela_valor' | 'saldo' | 'data_importacao';
+  type MetasSortField = 'operacao' | 'vencimento' | 'cpf' | 'tipo_venda' | 'vendedor' | 'cpf_valido' | 'restam' | 'parcela_valor' | 'saldo' | 'data_importacao';
   const [metasSortField, setMetasSortField] = useState<MetasSortField | null>(null);
   const [metasSortDir, setMetasSortDir] = useState<'asc' | 'desc'>('asc');
 
@@ -161,7 +162,7 @@ export default function MetasPage() {
           supabase
             .schema(DB_SCHEMA)
             .from('vendedores')
-            .select('id, codigo, nome')
+            .select('id, codigo, nome, meta')
             .order('codigo', { ascending: true }),
           fetchMetasFromOperacoes(),
           supabase
@@ -170,7 +171,7 @@ export default function MetasPage() {
             .select('data_inicial, data_final, dias_uteis')
             .eq('id', 1)
             .maybeSingle(),
-          fetchAllRows('vendas', 'codigo_operacao, contrato, carteira, valor, status, created_at'),
+          fetchAllRows('vendas', 'id, codigo_operacao, contrato, carteira, corretor, operacao, valor, status, created_at, cpf, empresa_ativacao, empresa_credora, parcela, saldo, clientes(nome)'),
           fetchAllRows('inadimplentes', 'cpf')
         ]);
 
@@ -247,9 +248,12 @@ export default function MetasPage() {
     data_inicio: '',
     data_fim: '',
     validez: 'todos',
-    cliente_status: 'todos',
     vendedor: 'todos'
   });
+
+  useEffect(() => {
+    setPage(0);
+  }, [tipoOperacao]);
 
   const [notification, setNotification] = useState<{
     isOpen: boolean;
@@ -303,10 +307,54 @@ export default function MetasPage() {
     }
   }, []);
 
+  const baseListagemRows = useMemo(() => {
+    if (tipoOperacao === 'NOVO') {
+      const startTime = campanhaInicio ? new Date(`${campanhaInicio}T00:00:00`).getTime() : 0;
+      const endTime = campanhaFim ? new Date(`${campanhaFim}T23:59:59.999`).getTime() : Number.MAX_SAFE_INTEGER;
+
+      return allVendasPainel
+        .filter((v: any) => {
+          const opType = String(v.operacao || '').trim().toUpperCase();
+          const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
+          if (opType !== 'NOVO' || !isPago) return false;
+          if (v.created_at) {
+            const t = new Date(v.created_at).getTime();
+            if (t < startTime || t > endTime) return false;
+          }
+          return true;
+        })
+        .map((v: any) => {
+          const clienteRel = Array.isArray(v.clientes) ? v.clientes[0] : v.clientes;
+          return {
+            id: v.id,
+            operacao: v.codigo_operacao || v.contrato || '-',
+            vencimento: v.created_at ? String(v.created_at).split('T')[0] : null,
+            cpf: v.cpf || '-',
+            nome_cliente: clienteRel?.nome || '-',
+            tipo_venda: 'Nova Venda' as const,
+            vendedor: v.carteira || v.corretor || '-',
+            cpf_valido: validateCPF(v.cpf || ''),
+            restam: 0,
+            coef: 0,
+            contrato: parseNumericValue(v.valor),
+            parcela_valor: parseNumericValue(v.parcela),
+            troco: 0,
+            saldo: parseNumericValue(v.valor),
+            data_importacao: v.created_at || new Date().toISOString(),
+            detailHref: `/vendas/${v.id}`
+          };
+        });
+    }
+
+    return allMetasElegiveis.map((m: any) => ({
+      ...m,
+      tipo_venda: 'Refin' as const,
+      detailHref: `/operacoes/${m.id}`
+    }));
+  }, [tipoOperacao, allMetasElegiveis, allVendasPainel, campanhaInicio, campanhaFim]);
+
   const filteredMetas = useMemo(() => {
-    return allMetasElegiveis.filter(m => {
-      if (filters.cliente_status === 'cadastrados' && !m.cliente_cadastrado) return false;
-      if (filters.cliente_status === 'nao_cadastrados' && m.cliente_cadastrado) return false;
+    return baseListagemRows.filter((m: any) => {
       if (filters.data_inicio && (!m.vencimento || m.vencimento < filters.data_inicio)) return false;
       if (filters.data_fim && (!m.vencimento || m.vencimento > filters.data_fim)) return false;
       if (filters.validez === 'validos' && !m.cpf_valido) return false;
@@ -333,13 +381,13 @@ export default function MetasPage() {
 
       return true;
     });
-  }, [allMetasElegiveis, filters, search, vendedoresList]);
+  }, [baseListagemRows, filters, search, vendedoresList]);
 
   const sortedMetas = useMemo(() => {
     if (!metasSortField) return filteredMetas;
     const list = [...filteredMetas];
     const dir = metasSortDir === 'asc' ? 1 : -1;
-    list.sort((a, b) => {
+    list.sort((a: any, b: any) => {
       switch (metasSortField) {
         case 'operacao':
           return dir * String(a.operacao || '').localeCompare(String(b.operacao || ''), 'pt-BR', { numeric: true });
@@ -347,8 +395,8 @@ export default function MetasPage() {
           return dir * String(a.vencimento || '').localeCompare(String(b.vencimento || ''));
         case 'cpf':
           return dir * String(a.cpf || '').localeCompare(String(b.cpf || ''));
-        case 'cliente_cadastrado':
-          return dir * (Number(Boolean(a.cliente_cadastrado)) - Number(Boolean(b.cliente_cadastrado)));
+        case 'tipo_venda':
+          return dir * String(a.tipo_venda || '').localeCompare(String(b.tipo_venda || ''), 'pt-BR');
         case 'vendedor':
           return dir * getVendedorDisplay(a.vendedor).localeCompare(getVendedorDisplay(b.vendedor), 'pt-BR');
         case 'cpf_valido':
@@ -427,18 +475,59 @@ export default function MetasPage() {
       return found ? `${found.codigo} - ${found.nome}` : rawVendedor.trim();
     };
 
-    // Mapeia vendas pagas por número de operação/contrato para confrontar com as metas elegíveis
+    const map = new Map<string, PainelVendedorRow>();
+
+    if (tipoOperacao === 'NOVO') {
+      const startTime = campanhaInicio ? new Date(`${campanhaInicio}T00:00:00`).getTime() : 0;
+      const endTime = campanhaFim ? new Date(`${campanhaFim}T23:59:59.999`).getTime() : Number.MAX_SAFE_INTEGER;
+
+      vendedoresList.forEach((v: any) => {
+        const metaVal = parseNumericValue(v.meta);
+        if (metaVal > 0) {
+          const label = `${v.codigo} - ${v.nome}`;
+          map.set(label, {
+            vendedor: label,
+            objetivo: metaVal,
+            vendas: 0
+          });
+        }
+      });
+
+      allVendasPainel.forEach((v: any) => {
+        const opType = String(v.operacao || '').trim().toUpperCase();
+        const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
+        if (opType !== 'NOVO' || !isPago) return;
+        if (v.created_at) {
+          const t = new Date(v.created_at).getTime();
+          if (t < startTime || t > endTime) return;
+        }
+        const vendedorLabel = resolveVendedorLabel(v.carteira || v.corretor || '');
+        if (!map.has(vendedorLabel)) {
+          map.set(vendedorLabel, {
+            vendedor: vendedorLabel,
+            objetivo: 0,
+            vendas: 0
+          });
+        }
+        const row = map.get(vendedorLabel)!;
+        row.vendas += parseNumericValue(v.valor);
+      });
+
+      return Array.from(map.values()).sort((a, b) => a.vendedor.localeCompare(b.vendedor, 'pt-BR'));
+    }
+
+    // Mapeia vendas pagas por número de operação/contrato para confrontar com as metas elegíveis (REFIN)
     const vendasPorOperacao = new Map<string, any>();
     allVendasPainel.forEach((v: any) => {
       const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
-      if (!isPago) return;
+      const opType = String(v.operacao || '').trim().toUpperCase();
+      if (!isPago || (opType && opType !== 'REFIN')) return;
       const codOp = v.codigo_operacao ? String(v.codigo_operacao).trim() : '';
       const numContrato = v.contrato ? String(v.contrato).trim() : '';
       if (codOp) vendasPorOperacao.set(codOp, v);
       if (numContrato && !vendasPorOperacao.has(numContrato)) vendasPorOperacao.set(numContrato, v);
     });
 
-    const map = new Map<string, PainelVendedorRow>();
     allMetasElegiveis.forEach((m: any) => {
       const rawCpf = String(m.cpf || '').replace(/\D/g, '');
       if (rawCpf && inadimplentesCpfs.has(rawCpf)) return;
@@ -462,7 +551,34 @@ export default function MetasPage() {
     });
 
     return Array.from(map.values()).sort((a, b) => a.vendedor.localeCompare(b.vendedor, 'pt-BR'));
-  }, [isAdmin, vendedoresList, vendedoresMap, allMetasElegiveis, allVendasPainel, campanhaInicio, campanhaFim, inadimplentesCpfs]);
+  }, [isAdmin, vendedoresList, vendedoresMap, allMetasElegiveis, allVendasPainel, campanhaInicio, campanhaFim, inadimplentesCpfs, tipoOperacao]);
+
+  const resumoTiposCards = useMemo(() => {
+    const startTime = campanhaInicio ? new Date(`${campanhaInicio}T00:00:00`).getTime() : 0;
+    const endTime = campanhaFim ? new Date(`${campanhaFim}T23:59:59.999`).getTime() : Number.MAX_SAFE_INTEGER;
+
+    const elegiveisRefin = allMetasElegiveis.filter((m: any) => {
+      const rawCpf = String(m.cpf || '').replace(/\D/g, '');
+      return !(rawCpf && inadimplentesCpfs.has(rawCpf));
+    });
+    const refinQtd = elegiveisRefin.length;
+    const refinValor = elegiveisRefin.reduce((acc: number, m: any) => acc + parseNumericValue(m.contrato), 0);
+
+    const vendasNovoPeriodo = allVendasPainel.filter((v: any) => {
+      const opType = String(v.operacao || '').trim().toUpperCase();
+      const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
+      if (opType !== 'NOVO' || !isPago) return false;
+      if (v.created_at) {
+        const t = new Date(v.created_at).getTime();
+        if (t < startTime || t > endTime) return false;
+      }
+      return true;
+    });
+    const novoQtd = vendasNovoPeriodo.length;
+    const novoValor = vendasNovoPeriodo.reduce((acc: number, v: any) => acc + parseNumericValue(v.valor), 0);
+
+    return { refinQtd, refinValor, novoQtd, novoValor };
+  }, [allMetasElegiveis, allVendasPainel, campanhaInicio, campanhaFim, inadimplentesCpfs]);
 
   const handleSaveCampanha = async () => {
     if (!campanhaInicio || !campanhaFim) {
@@ -562,8 +678,9 @@ export default function MetasPage() {
     const allData = filteredMetas;
 
     const hasAcompanhamento = isAdmin && painelCalculado.rows.length > 0;
+    const hasDetalhes = allData.length > 0;
 
-    if (allData.length > 0 || hasAcompanhamento) {
+    if (hasDetalhes || hasAcompanhamento) {
       const ExcelJS = (await import('exceljs')).default;
       const workbook = new ExcelJS.Workbook();
       const thinBorder = {
@@ -602,7 +719,9 @@ export default function MetasPage() {
         ];
 
         // Linha 1: Título mesclado A1:F1 centralizado com borda
-        const titleRow = wsAcomp.addRow(['Acompanhamento de Metas por Vendedor']);
+        const titleRow = wsAcomp.addRow([
+          `Acompanhamento de Metas por Vendedor (${tipoOperacao === 'NOVO' ? 'Nova Venda' : 'Refin'})`
+        ]);
         wsAcomp.mergeCells('A1:F1');
         titleRow.height = 24;
         titleRow.font = { bold: true, size: 12 };
@@ -717,7 +836,7 @@ export default function MetasPage() {
         });
       }
 
-      if (allData.length > 0) {
+      if (tipoOperacao === 'REFIN' && allData.length > 0) {
         const exportData = allData.map(m => ({
           operacao: m.operacao,
           cpf: m.cpf,
@@ -769,6 +888,48 @@ export default function MetasPage() {
           added.getCell(9).alignment = { vertical: 'middle', horizontal: 'center' };
           applyRowBorders(added, 9);
         });
+      } else if (tipoOperacao === 'NOVO' && allData.length > 0) {
+        const wsNovas = workbook.addWorksheet('Novas Vendas');
+        wsNovas.columns = [
+          { header: 'Operação', key: 'operacao', width: 14 },
+          { header: 'CPF/CNPJ', key: 'cpf', width: 18 },
+          { header: 'Nome', key: 'nome', width: 34 },
+          { header: 'Vendedor', key: 'vendedor', width: 24 },
+          { header: 'Contrato', key: 'contrato', width: 16 },
+          { header: 'Parcela', key: 'parcela', width: 16 },
+          { header: 'Data Venda', key: 'data_venda', width: 16 }
+        ];
+
+        const headerRow = wsNovas.getRow(1);
+        headerRow.font = { bold: true };
+        headerRow.height = 20;
+        for (let col = 1; col <= 7; col++) {
+          const hCell = headerRow.getCell(col);
+          hCell.alignment = { vertical: 'middle', horizontal: 'center' };
+          hCell.border = thinBorder;
+        }
+
+        allData.forEach((v: any) => {
+          const added = wsNovas.addRow({
+            operacao: v.operacao || '-',
+            cpf: v.cpf || '-',
+            nome: v.nome_cliente || '-',
+            vendedor: getVendedorDisplay(v.vendedor || '-'),
+            contrato: Number((Number(v.contrato) || 0).toFixed(2)),
+            parcela: Number((Number(v.parcela_valor) || 0).toFixed(2)),
+            data_venda: v.data_importacao ? new Date(v.data_importacao).toLocaleDateString('pt-BR') : '-'
+          });
+          added.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
+          added.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(5).numFmt = '#,##0.00';
+          added.getCell(5).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(6).numFmt = '#,##0.00';
+          added.getCell(6).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' };
+          applyRowBorders(added, 7);
+        });
       }
 
       const buffer = await workbook.xlsx.writeBuffer();
@@ -804,6 +965,55 @@ export default function MetasPage() {
             >
               <FileDown size={18} /> Exportar
             </button>
+          </div>
+        </div>
+
+        {/* Cards de Separação: Refin vs Nova Venda */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
+          <div
+            onClick={() => setTipoOperacao('REFIN')}
+            className="card"
+            style={{
+              padding: '1.1rem 1.25rem',
+              cursor: 'pointer',
+              border: tipoOperacao === 'REFIN' ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
+              backgroundColor: tipoOperacao === 'REFIN' ? 'rgba(249, 115, 22, 0.04)' : undefined,
+              transition: 'all 0.15s'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--color-text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
+              <span>Refin</span>
+              <Target size={18} style={{ color: 'var(--color-primary)' }} />
+            </div>
+            <div style={{ fontSize: '1.45rem', fontWeight: 700, marginTop: '0.35rem', color: 'var(--color-text-primary)' }}>
+              {loading ? '...' : resumoTiposCards.refinValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+              {loading ? '...' : `${resumoTiposCards.refinQtd} contrato(s) de refinanciamento`}
+            </div>
+          </div>
+
+          <div
+            onClick={() => setTipoOperacao('NOVO')}
+            className="card"
+            style={{
+              padding: '1.1rem 1.25rem',
+              cursor: 'pointer',
+              border: tipoOperacao === 'NOVO' ? '2px solid var(--color-success)' : '1px solid var(--color-border)',
+              backgroundColor: tipoOperacao === 'NOVO' ? 'rgba(16, 185, 129, 0.04)' : undefined,
+              transition: 'all 0.15s'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: 'var(--color-text-muted)', fontSize: '0.82rem', fontWeight: 600 }}>
+              <span>Nova Venda</span>
+              <CheckCircle2 size={18} style={{ color: 'var(--color-success)' }} />
+            </div>
+            <div style={{ fontSize: '1.45rem', fontWeight: 700, marginTop: '0.35rem', color: 'var(--color-success)' }}>
+              {loading ? '...' : resumoTiposCards.novoValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
+              {loading ? '...' : `${resumoTiposCards.novoQtd} nova(s) venda(s) realizada(s) no período`}
+            </div>
           </div>
         </div>
 
@@ -1103,15 +1313,14 @@ export default function MetasPage() {
               </select>
             </div>
             <div style={{ flex: '1', minWidth: '150px' }}>
-              <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: '0.25rem', display: 'block' }}>Status Cliente</label>
+              <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: '0.25rem', display: 'block' }}>Tipo</label>
               <select
-                value={filters.cliente_status}
-                onChange={e => { setFilters(f => ({ ...f, cliente_status: e.target.value })); setPage(0); }}
+                value={tipoOperacao}
+                onChange={e => { setTipoOperacao(e.target.value as 'REFIN' | 'NOVO'); setPage(0); }}
                 style={{ width: '100%', padding: '0.5rem' }}
               >
-                <option value="todos">Todos</option>
-                <option value="cadastrados">Cadastrados</option>
-                <option value="nao_cadastrados">Não Cadastrados</option>
+                <option value="REFIN">Refin</option>
+                <option value="NOVO">Nova Venda</option>
               </select>
             </div>
             <div style={{ width: '140px' }}>
@@ -1181,8 +1390,8 @@ export default function MetasPage() {
                       <SortableTh label="Contrato" field="operacao" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="7%" />
                       <SortableTh label="Vencimento" field="vencimento" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="9%" />
                       <SortableTh label="CPF" field="cpf" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="14%" />
-                      <SortableTh label="Cliente" field="cliente_cadastrado" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} align="center" width="6%" />
-                      <SortableTh label="Vendedor" field="vendedor" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="14%" />
+                      <SortableTh label="Tipo" field="tipo_venda" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} align="center" width="8%" />
+                      <SortableTh label="Vendedor" field="vendedor" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="13%" />
                       <SortableTh label="Status CPF" field="cpf_valido" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="9%" />
                       <SortableTh label="Restam" field="restam" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} align="center" width="6%" />
                       <SortableTh label="Parcela" field="parcela_valor" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="9%" />
@@ -1215,14 +1424,8 @@ export default function MetasPage() {
                             </button>
                           </div>
                         </td>
-                        <td style={{ textAlign: 'center' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', justifyContent: 'center' }}>
-                            {m.cliente_cadastrado ? (
-                              <span title={`Cliente Cadastrado: ${m.nome_cliente || ''}`} style={{ color: 'var(--color-success)' }}><UserCheck size={18} /></span>
-                            ) : (
-                              <span title={`Cliente Não Cadastrado: ${m.nome_cliente || ''}`} style={{ color: 'var(--color-danger)' }}><UserMinus size={18} /></span>
-                            )}
-                          </div>
+                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          {m.tipo_venda}
                         </td>
                         <td
                           style={{
@@ -1253,7 +1456,7 @@ export default function MetasPage() {
                         </td>
                         <td style={{ textAlign: 'center' }}>
                           <Link
-                            href={`/operacoes/${m.id}`}
+                            href={m.detailHref}
                             className="btn btn-secondary"
                             style={{ padding: '0.3rem', background: 'transparent', border: 'none', color: 'var(--color-primary)', display: 'inline-flex' }}
                             title="Visualizar Detalhes"
@@ -1271,7 +1474,7 @@ export default function MetasPage() {
                 page={page}
                 totalPages={totalPages}
                 totalItems={total}
-                itemLabel="metas"
+                itemLabel="vendas"
                 onPageChange={setPage}
                 showWhenSinglePage={total > 0}
                 padding="1.5rem 0 0 0"
