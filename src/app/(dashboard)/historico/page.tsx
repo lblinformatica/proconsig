@@ -137,7 +137,7 @@ export default function HistoricoSaldosPage() {
   const getContratoDisplay = (v: any) => {
     if (!v) return '-';
     if (v.operacao === 'REFIN') return v.codigo_operacao || '-';
-    if (v.operacao === 'NOVO') return 'Nova Venda';
+    if (v.operacao === 'NOVO' || v.operacao === 'COMPRA') return '-';
     return v.contrato || v.codigo_operacao || '-';
   };
 

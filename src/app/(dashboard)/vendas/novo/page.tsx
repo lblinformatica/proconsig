@@ -749,10 +749,10 @@ export default function NovaVenda() {
     }
 
     if (name === 'operacao') {
-      if (value === 'NOVO') {
+      if (value === 'NOVO' || value === 'COMPRA') {
         setForm(f => ({
           ...f,
-          operacao: 'NOVO',
+          operacao: value,
           codigo_operacao: '',
           contrato: '',
           grupo: '',
@@ -939,8 +939,8 @@ export default function NovaVenda() {
         throw new Error('Não foi possível identificar seu usuário no sistema.');
       }
 
-      // Validação de Duplicidade (CPF + Número da Operação/Contrato) — Permitir duplicado quando for NOVO contrato (form.operacao === 'NOVO')
-      if (form.operacao !== 'NOVO') {
+      // Validação de Duplicidade (CPF + Número da Operação/Contrato) — Permitir duplicado quando for NOVO ou COMPRA
+      if (form.operacao !== 'NOVO' && form.operacao !== 'COMPRA') {
         const { data: duplicate } = await supabase
           .schema(DB_SCHEMA)
           .from('vendas')
@@ -1114,13 +1114,13 @@ export default function NovaVenda() {
                   <div>
                     <label style={fs}>Operação</label>
                     <select name="operacao" value={form.operacao} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem' }}>
-                      {!hasOperationsButAllSold && <option value="REFIN">REFIN</option>}
-                      <option value="NOVO">NOVO</option>
-                      <option value="COMPRA">COMPRA</option>
+                      {!hasOperationsButAllSold && <option value="REFIN">Refin</option>}
+                      <option value="NOVO">Nova Venda</option>
+                      <option value="COMPRA">Compra</option>
                     </select>
                   </div>
                   <div>
-                    <label style={fs}>Operação</label>
+                    <label style={fs}>Contrato</label>
                     {form.operacao === 'REFIN' && codigosUnicos.length > 0 ? (
                       <select name="codigo_operacao" value={form.codigo_operacao} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem' }}>
                         <option value="">Selecione...</option>
@@ -1132,9 +1132,9 @@ export default function NovaVenda() {
                         type="text"
                         value={form.codigo_operacao}
                         onChange={handleChange}
-                        required={form.operacao !== 'NOVO'}
-                        disabled={form.operacao === 'NOVO'}
-                        style={{ width: '100%', padding: '0.5rem', ...(form.operacao === 'NOVO' ? readonlyStyle : {}) }}
+                        required={form.operacao !== 'NOVO' && form.operacao !== 'COMPRA'}
+                        disabled={form.operacao === 'NOVO' || form.operacao === 'COMPRA'}
+                        style={{ width: '100%', padding: '0.5rem', ...(form.operacao === 'NOVO' || form.operacao === 'COMPRA' ? readonlyStyle : {}) }}
                       />
                     )}
                   </div>
@@ -1312,8 +1312,8 @@ export default function NovaVenda() {
                       onBlur={handleBlur}
                       required
                       placeholder="0,00"
-                      disabled={form.operacao === 'NOVO'}
-                      style={{ width: '100%', ...(form.operacao === 'NOVO' ? readonlyStyle : {}) }}
+                      disabled={form.operacao === 'NOVO' || form.operacao === 'COMPRA'}
+                      style={{ width: '100%', ...(form.operacao === 'NOVO' || form.operacao === 'COMPRA' ? readonlyStyle : {}) }}
                     />
                   </div>
                   <div><label style={fs}>Líquido (R$)</label><input name="valor_liquido" type="text" value={form.valor_liquido} onChange={handleChange} onBlur={handleBlur} style={{ width: '100%' }} /></div>
@@ -1376,9 +1376,9 @@ export default function NovaVenda() {
                       type="text"
                       value={form.contrato}
                       onChange={handleChange}
-                      disabled={form.operacao === 'REFIN' || form.operacao === 'NOVO'}
-                      required={form.operacao !== 'NOVO'}
-                      style={form.operacao === 'REFIN' || form.operacao === 'NOVO' ? readonlyStyle : { width: '100%' }}
+                      disabled={form.operacao === 'REFIN' || form.operacao === 'NOVO' || form.operacao === 'COMPRA'}
+                      required={form.operacao !== 'NOVO' && form.operacao !== 'COMPRA'}
+                      style={form.operacao === 'REFIN' || form.operacao === 'NOVO' || form.operacao === 'COMPRA' ? readonlyStyle : { width: '100%' }}
                     />
                   </div>
                   <div>

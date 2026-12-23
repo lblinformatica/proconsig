@@ -38,6 +38,7 @@ import { SortableTh } from '@/components/SortableTh';
 import { Pagination } from '@/components/Pagination';
 import { getCampaignPeriod, calcularDiasUteisPeriodo } from '@/lib/campanha';
 import { fetchMetasFromOperacoes, MetaElegivel } from '@/lib/metasFromOperacoes';
+import { formatOperacaoLabel } from '@/lib/formatters';
 
 const PAGE_SIZE = 50;
 
@@ -316,7 +317,7 @@ export default function MetasPage() {
         .filter((v: any) => {
           const opType = String(v.operacao || '').trim().toUpperCase();
           const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
-          if (opType !== 'NOVO' || !isPago) return false;
+          if ((opType !== 'NOVO' && opType !== 'COMPRA') || !isPago) return false;
           if (v.created_at) {
             const t = new Date(v.created_at).getTime();
             if (t < startTime || t > endTime) return false;
@@ -325,13 +326,14 @@ export default function MetasPage() {
         })
         .map((v: any) => {
           const clienteRel = Array.isArray(v.clientes) ? v.clientes[0] : v.clientes;
+          const tipoLabel = formatOperacaoLabel(v.operacao);
           return {
             id: v.id,
-            operacao: v.codigo_operacao || v.contrato || '-',
+            operacao: '-',
             vencimento: v.created_at ? String(v.created_at).split('T')[0] : null,
             cpf: v.cpf || '-',
             nome_cliente: clienteRel?.nome || '-',
-            tipo_venda: 'Nova Venda' as const,
+            tipo_venda: tipoLabel,
             vendedor: v.carteira || v.corretor || '-',
             cpf_valido: validateCPF(v.cpf || ''),
             restam: 0,
@@ -496,7 +498,7 @@ export default function MetasPage() {
       allVendasPainel.forEach((v: any) => {
         const opType = String(v.operacao || '').trim().toUpperCase();
         const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
-        if (opType !== 'NOVO' || !isPago) return;
+        if ((opType !== 'NOVO' && opType !== 'COMPRA') || !isPago) return;
         if (v.created_at) {
           const t = new Date(v.created_at).getTime();
           if (t < startTime || t > endTime) return;
@@ -567,7 +569,7 @@ export default function MetasPage() {
     const vendasNovoPeriodo = allVendasPainel.filter((v: any) => {
       const opType = String(v.operacao || '').trim().toUpperCase();
       const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
-      if (opType !== 'NOVO' || !isPago) return false;
+      if ((opType !== 'NOVO' && opType !== 'COMPRA') || !isPago) return false;
       if (v.created_at) {
         const t = new Date(v.created_at).getTime();
         if (t < startTime || t > endTime) return false;
@@ -838,7 +840,8 @@ export default function MetasPage() {
 
       if (tipoOperacao === 'REFIN' && allData.length > 0) {
         const exportData = allData.map(m => ({
-          operacao: m.operacao,
+          numero_contrato: m.operacao || '-',
+          tipo_operacao: 'Refin',
           cpf: m.cpf,
           nome: m.nome_cliente,
           vendedor: getVendedorDisplay(m.vendedor),
@@ -851,11 +854,12 @@ export default function MetasPage() {
 
         const ws = workbook.addWorksheet('Metas');
         ws.columns = [
-          { header: 'Operação', key: 'operacao', width: 14 },
+          { header: 'Contrato', key: 'numero_contrato', width: 14 },
+          { header: 'Operação', key: 'tipo_operacao', width: 16 },
           { header: 'CPF/CNPJ', key: 'cpf', width: 18 },
           { header: 'Nome', key: 'nome', width: 34 },
           { header: 'Vendedor', key: 'vendedor', width: 24 },
-          { header: 'Contrato', key: 'contrato', width: 16 },
+          { header: 'Valor Contrato', key: 'contrato', width: 16 },
           { header: 'Restam', key: 'restam', width: 12 },
           { header: 'Coef', key: 'coef', width: 12 },
           { header: 'Parcela', key: 'parcela', width: 16 },
@@ -865,7 +869,7 @@ export default function MetasPage() {
         const headerRow = ws.getRow(1);
         headerRow.font = { bold: true };
         headerRow.height = 20;
-        for (let col = 1; col <= 9; col++) {
+        for (let col = 1; col <= 10; col++) {
           const hCell = headerRow.getCell(col);
           hCell.alignment = { vertical: 'middle', horizontal: 'center' };
           hCell.border = thinBorder;
@@ -875,27 +879,29 @@ export default function MetasPage() {
           const added = ws.addRow(rowData);
           added.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
           added.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
-          added.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
-          added.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' };
-          added.getCell(5).numFmt = '#,##0.00';
+          added.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(4).alignment = { vertical: 'middle', horizontal: 'left' };
           added.getCell(5).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(6).numFmt = '#,##0.00';
           added.getCell(6).alignment = { vertical: 'middle', horizontal: 'center' };
-          added.getCell(7).numFmt = '0.000';
           added.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' };
-          added.getCell(8).numFmt = '#,##0.00';
+          added.getCell(8).numFmt = '0.000';
           added.getCell(8).alignment = { vertical: 'middle', horizontal: 'center' };
           added.getCell(9).numFmt = '#,##0.00';
           added.getCell(9).alignment = { vertical: 'middle', horizontal: 'center' };
-          applyRowBorders(added, 9);
+          added.getCell(10).numFmt = '#,##0.00';
+          added.getCell(10).alignment = { vertical: 'middle', horizontal: 'center' };
+          applyRowBorders(added, 10);
         });
       } else if (tipoOperacao === 'NOVO' && allData.length > 0) {
         const wsNovas = workbook.addWorksheet('Novas Vendas');
         wsNovas.columns = [
-          { header: 'Operação', key: 'operacao', width: 14 },
+          { header: 'Contrato', key: 'numero_contrato', width: 14 },
+          { header: 'Operação', key: 'tipo_operacao', width: 16 },
           { header: 'CPF/CNPJ', key: 'cpf', width: 18 },
           { header: 'Nome', key: 'nome', width: 34 },
           { header: 'Vendedor', key: 'vendedor', width: 24 },
-          { header: 'Contrato', key: 'contrato', width: 16 },
+          { header: 'Valor Contrato', key: 'contrato', width: 16 },
           { header: 'Parcela', key: 'parcela', width: 16 },
           { header: 'Data Venda', key: 'data_venda', width: 16 }
         ];
@@ -903,7 +909,7 @@ export default function MetasPage() {
         const headerRow = wsNovas.getRow(1);
         headerRow.font = { bold: true };
         headerRow.height = 20;
-        for (let col = 1; col <= 7; col++) {
+        for (let col = 1; col <= 8; col++) {
           const hCell = headerRow.getCell(col);
           hCell.alignment = { vertical: 'middle', horizontal: 'center' };
           hCell.border = thinBorder;
@@ -911,7 +917,8 @@ export default function MetasPage() {
 
         allData.forEach((v: any) => {
           const added = wsNovas.addRow({
-            operacao: v.operacao || '-',
+            numero_contrato: '-',
+            tipo_operacao: v.tipo_venda || 'Nova Venda',
             cpf: v.cpf || '-',
             nome: v.nome_cliente || '-',
             vendedor: getVendedorDisplay(v.vendedor || '-'),
@@ -921,14 +928,15 @@ export default function MetasPage() {
           });
           added.getCell(1).alignment = { vertical: 'middle', horizontal: 'center' };
           added.getCell(2).alignment = { vertical: 'middle', horizontal: 'center' };
-          added.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
-          added.getCell(4).alignment = { vertical: 'middle', horizontal: 'center' };
-          added.getCell(5).numFmt = '#,##0.00';
+          added.getCell(3).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(4).alignment = { vertical: 'middle', horizontal: 'left' };
           added.getCell(5).alignment = { vertical: 'middle', horizontal: 'center' };
           added.getCell(6).numFmt = '#,##0.00';
           added.getCell(6).alignment = { vertical: 'middle', horizontal: 'center' };
+          added.getCell(7).numFmt = '#,##0.00';
           added.getCell(7).alignment = { vertical: 'middle', horizontal: 'center' };
-          applyRowBorders(added, 7);
+          added.getCell(8).alignment = { vertical: 'middle', horizontal: 'center' };
+          applyRowBorders(added, 8);
         });
       }
 
@@ -1313,7 +1321,7 @@ export default function MetasPage() {
               </select>
             </div>
             <div style={{ flex: '1', minWidth: '150px' }}>
-              <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: '0.25rem', display: 'block' }}>Tipo</label>
+              <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: '0.25rem', display: 'block' }}>Operação</label>
               <select
                 value={tipoOperacao}
                 onChange={e => { setTipoOperacao(e.target.value as 'REFIN' | 'NOVO'); setPage(0); }}
@@ -1390,7 +1398,7 @@ export default function MetasPage() {
                       <SortableTh label="Contrato" field="operacao" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="7%" />
                       <SortableTh label="Vencimento" field="vencimento" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="9%" />
                       <SortableTh label="CPF" field="cpf" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="14%" />
-                      <SortableTh label="Tipo" field="tipo_venda" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} align="center" width="8%" />
+                      <SortableTh label="Operação" field="tipo_venda" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} align="center" width="8%" />
                       <SortableTh label="Vendedor" field="vendedor" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="13%" />
                       <SortableTh label="Status CPF" field="cpf_valido" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} width="9%" />
                       <SortableTh label="Restam" field="restam" sortField={metasSortField} sortDirection={metasSortDir} onSort={handleMetasSort} align="center" width="6%" />
@@ -1424,7 +1432,7 @@ export default function MetasPage() {
                             </button>
                           </div>
                         </td>
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'left', whiteSpace: 'nowrap', color: 'var(--color-info, #2563eb)' }}>
                           {m.tipo_venda}
                         </td>
                         <td

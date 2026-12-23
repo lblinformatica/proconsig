@@ -1390,7 +1390,7 @@ export default function NovaVendaLote() {
                     <input
                       name="operacao"
                       type="text"
-                      value="REFIN"
+                      value="Refin"
                       readOnly
                       style={{ ...readonlyStyle, padding: '0.5rem', fontWeight: 600 }}
                     />

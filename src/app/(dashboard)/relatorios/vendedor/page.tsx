@@ -29,7 +29,7 @@ import { getCampaignPeriod } from '@/lib/campanha';
 
 interface ContratoConfronto {
   operacao: string;
-  tipo_venda: 'Refin' | 'Nova Venda';
+  tipo_venda: 'Refin' | 'Nova Venda' | 'Compra';
   cpf: string;
   nome_cliente: string;
   vendedor_original: string;
@@ -292,7 +292,7 @@ export default function RelatorioVendedorPage() {
 
       allVendas.forEach((v: any) => {
         const opType = String(v.operacao || '').trim().toUpperCase();
-        if (opType === 'NOVO') {
+        if (opType === 'NOVO' || opType === 'COMPRA') {
           const isPago = v.status && String(v.status).trim().toLowerCase() === 'pago';
           if (!isPago) return;
           if (v.created_at) {
@@ -307,11 +307,11 @@ export default function RelatorioVendedorPage() {
             (contaAtiv ? contasByNum.get(contaAtiv) : undefined);
           const clienteRel = Array.isArray(v.clientes) ? v.clientes[0] : v.clientes;
           const rawCpf = String(v.cpf || '').replace(/\D/g, '');
-          const opKey = String(v.codigo_operacao || v.contrato || '-').trim();
+          const tipoLabel: 'Nova Venda' | 'Compra' = opType === 'COMPRA' ? 'Compra' : 'Nova Venda';
 
           novasVendasList.push({
-            operacao: opKey,
-            tipo_venda: 'Nova Venda',
+            operacao: '-',
+            tipo_venda: tipoLabel,
             cpf: v.cpf || '-',
             nome_cliente: clienteRel?.nome || '-',
             vendedor_original: v.carteira || v.corretor || '-',
@@ -758,7 +758,8 @@ export default function RelatorioVendedorPage() {
       wsDetalhe.columns = [
         { header: 'Situação', key: 'situacao', width: 18 },
         { header: 'Vendedor', key: 'vendedor', width: 24 },
-        { header: 'Operação / Contrato', key: 'operacao', width: 20 },
+        { header: 'Contrato', key: 'operacao', width: 16 },
+        { header: 'Operação', key: 'tipo_venda', width: 16 },
         { header: 'CPF', key: 'cpf', width: 18 },
         { header: 'Nome do Cliente', key: 'nome_cliente', width: 34 },
         { header: 'Empresa Credora', key: 'empresa_credora', width: 34 },
@@ -786,6 +787,7 @@ export default function RelatorioVendedorPage() {
           situacao: c.vendido ? 'VENDIDO' : 'FALTA VENDER',
           vendedor: c.vendedor_formatado,
           operacao: c.operacao,
+          tipo_venda: c.tipo_venda,
           cpf: c.cpf,
           nome_cliente: c.nome_cliente,
           empresa_credora: c.empresa_credora === '-' ? '' : c.empresa_credora,
@@ -793,23 +795,24 @@ export default function RelatorioVendedorPage() {
           parcela_valor: c.parcela_valor,
           qtd_parcelas: c.qtd_parcelas,
           soma_parcelas: saldoParaTroco,
-          troco: { formula: `G${excelRowNum}-J${excelRowNum}`, result: trocoVal }
+          troco: { formula: `H${excelRowNum}-K${excelRowNum}`, result: trocoVal }
         });
 
         row.getCell(1).alignment = { horizontal: 'center' };
         row.getCell(2).alignment = { horizontal: 'center' };
         row.getCell(3).alignment = { horizontal: 'center' };
         row.getCell(4).alignment = { horizontal: 'center' };
-        row.getCell(6).alignment = { horizontal: 'center' };
-        row.getCell(7).numFmt = '#,##0.00';
+        row.getCell(5).alignment = { horizontal: 'center' };
         row.getCell(7).alignment = { horizontal: 'center' };
         row.getCell(8).numFmt = '#,##0.00';
         row.getCell(8).alignment = { horizontal: 'center' };
+        row.getCell(9).numFmt = '#,##0.00';
         row.getCell(9).alignment = { horizontal: 'center' };
-        row.getCell(10).numFmt = '#,##0.00';
         row.getCell(10).alignment = { horizontal: 'center' };
         row.getCell(11).numFmt = '#,##0.00';
         row.getCell(11).alignment = { horizontal: 'center' };
+        row.getCell(12).numFmt = '#,##0.00';
+        row.getCell(12).alignment = { horizontal: 'center' };
         applyRowBorders(row);
       });
 
@@ -819,14 +822,15 @@ export default function RelatorioVendedorPage() {
         situacao: 'TOTAL',
         vendedor: '',
         operacao: `${contratosOrdenados.length} contrato(s)`,
+        tipo_venda: '',
         cpf: '',
         nome_cliente: '',
         empresa_credora: '',
-        valor_contrato: lastDataRow >= 2 ? { formula: `SUM(G2:G${lastDataRow})` } : 0,
-        parcela_valor: lastDataRow >= 2 ? { formula: `SUM(H2:H${lastDataRow})` } : 0,
-        qtd_parcelas: lastDataRow >= 2 ? { formula: `SUM(I2:I${lastDataRow})` } : 0,
-        soma_parcelas: lastDataRow >= 2 ? { formula: `SUM(J2:J${lastDataRow})` } : 0,
-        troco: lastDataRow >= 2 ? { formula: `SUM(K2:K${lastDataRow})` } : 0
+        valor_contrato: lastDataRow >= 2 ? { formula: `SUM(H2:H${lastDataRow})` } : 0,
+        parcela_valor: lastDataRow >= 2 ? { formula: `SUM(I2:I${lastDataRow})` } : 0,
+        qtd_parcelas: lastDataRow >= 2 ? { formula: `SUM(J2:J${lastDataRow})` } : 0,
+        soma_parcelas: lastDataRow >= 2 ? { formula: `SUM(K2:K${lastDataRow})` } : 0,
+        troco: lastDataRow >= 2 ? { formula: `SUM(L2:L${lastDataRow})` } : 0
       });
       totalRow.font = { bold: true };
       totalRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
@@ -835,10 +839,10 @@ export default function RelatorioVendedorPage() {
           pattern: 'solid',
           fgColor: { argb: 'FFF1F5F9' }
         };
-        if (colNumber === 1 || colNumber === 2 || colNumber === 3 || colNumber >= 7) {
+        if (colNumber === 1 || colNumber === 2 || colNumber === 3 || colNumber === 4 || colNumber >= 8) {
           cell.alignment = { horizontal: 'center' };
         }
-        if (colNumber === 7 || colNumber === 8 || colNumber === 10 || colNumber === 11) {
+        if (colNumber === 8 || colNumber === 9 || colNumber === 11 || colNumber === 12) {
           cell.numFmt = '#,##0.00';
         }
       });
@@ -1253,13 +1257,13 @@ export default function RelatorioVendedorPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', alignItems: 'end' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--color-text-muted)' }}>
-                Buscar Cliente / CPF / Operação
+                Buscar Cliente / CPF / Contrato
               </label>
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                 <Search size={16} style={{ position: 'absolute', left: '0.75rem', color: 'var(--color-text-muted)' }} />
                 <input
                   type="text"
-                  placeholder="CPF, nome ou nº operação..."
+                  placeholder="CPF, nome ou contrato..."
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   style={{ width: '100%', paddingLeft: '2.25rem' }}
@@ -1342,8 +1346,8 @@ export default function RelatorioVendedorPage() {
                     <tr>
                       <SortableTh label="Situação" field="situacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="70px" />
                       <SortableTh label="Vendedor" field="vendedor" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="120px" />
-                      <SortableTh label="Operação" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="70px" />
-                      <SortableTh label="Tipo" field="tipo_venda" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="80px" />
+                      <SortableTh label="Contrato" field="operacao" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="70px" />
+                      <SortableTh label="Operação" field="tipo_venda" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="80px" />
                       <SortableTh label="CPF" field="cpf" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="115px" />
                       <SortableTh label="Cliente" field="nome_cliente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="left" width="145px" />
                       <SortableTh label="Inadimplente" field="inadimplente" sortField={sortField} sortDirection={sortDirection} onSort={handleSort} align="center" width="80px" />
@@ -1354,8 +1358,8 @@ export default function RelatorioVendedorPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedContratos.map(item => (
-                      <tr key={item.operacao}>
+                    {paginatedContratos.map((item, idx) => (
+                      <tr key={item.venda_uuid || `${item.operacao}-${idx}`}>
                         <td style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
                           {item.vendido ? (
                             <span
@@ -1399,7 +1403,7 @@ export default function RelatorioVendedorPage() {
                         <td style={{ textAlign: 'center', color: 'var(--color-primary)' }}>
                           {item.operacao}
                         </td>
-                        <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <td style={{ textAlign: 'left', whiteSpace: 'nowrap', color: 'var(--color-info, #2563eb)' }}>
                           {item.tipo_venda}
                         </td>
                         <td style={{ whiteSpace: 'nowrap', fontSize: '0.85rem' }}>
@@ -1408,19 +1412,19 @@ export default function RelatorioVendedorPage() {
                             {item.cpf && item.cpf !== '-' && (
                               <button
                                 type="button"
-                                onClick={() => handleCopy(item.cpf, `cpf-${item.operacao}`)}
+                                onClick={() => handleCopy(item.cpf, `cpf-${item.venda_uuid || idx}`)}
                                 style={{
                                   background: 'transparent',
                                   border: 'none',
                                   cursor: 'pointer',
                                   padding: '0.15rem',
-                                  color: copiedKey === `cpf-${item.operacao}` ? 'var(--color-success)' : 'var(--color-text-muted)',
+                                  color: copiedKey === `cpf-${item.venda_uuid || idx}` ? 'var(--color-success)' : 'var(--color-text-muted)',
                                   display: 'inline-flex',
                                   alignItems: 'center'
                                 }}
                                 title="Copiar CPF"
                               >
-                                {copiedKey === `cpf-${item.operacao}` ? <Check size={14} /> : <Copy size={14} />}
+                                {copiedKey === `cpf-${item.venda_uuid || idx}` ? <Check size={14} /> : <Copy size={14} />}
                               </button>
                             )}
                           </div>

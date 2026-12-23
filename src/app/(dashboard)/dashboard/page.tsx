@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase, DB_SCHEMA } from '@/lib/supabaseClient';
-import { formatGrupoLabel } from '@/lib/formatters';
+import { formatGrupoLabel, formatOperacaoLabel } from '@/lib/formatters';
 import { getCampaignPeriod, calcularDiasUteisPeriodo } from '@/lib/campanha';
 import { fetchMetasFromOperacoes } from '@/lib/metasFromOperacoes';
 import { SortableTh } from '@/components/SortableTh';
@@ -335,10 +335,13 @@ export default function DashboardPage() {
     } = rawDashData;
 
     const todayDateString = new Date().toLocaleDateString('pt-BR');
+    const isNovaOp = (op: any) => {
+      const t = String(op || '').trim().toUpperCase();
+      return t === 'NOVO' || t === 'COMPRA';
+    };
     const filteredSalesByType = sales.filter(s => {
-      const opType = String(s.operacao || '').trim().toUpperCase();
-      if (tipoOperacao === 'NOVO') return opType === 'NOVO';
-      return opType !== 'NOVO';
+      if (tipoOperacao === 'NOVO') return isNovaOp(s.operacao);
+      return !isNovaOp(s.operacao);
     });
     const totalValorTipo = filteredSalesByType.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
     const totalValorPagoTipo = filteredSalesByType
@@ -659,15 +662,17 @@ export default function DashboardPage() {
 
   const renderTipoOperacaoCards = () => {
     const sales = rawDashData?.sales || [];
+    const isNovaOp = (op: any) => {
+      const t = String(op || '').trim().toUpperCase();
+      return t === 'NOVO' || t === 'COMPRA';
+    };
     const refinSales = sales.filter(s => {
-      const opType = String(s.operacao || '').trim().toUpperCase();
       const isPago = s.status && String(s.status).trim().toLowerCase() === 'pago';
-      return opType !== 'NOVO' && isPago;
+      return !isNovaOp(s.operacao) && isPago;
     });
     const novoSales = sales.filter(s => {
-      const opType = String(s.operacao || '').trim().toUpperCase();
       const isPago = s.status && String(s.status).trim().toLowerCase() === 'pago';
-      return opType === 'NOVO' && isPago;
+      return isNovaOp(s.operacao) && isPago;
     });
     const refinValor = refinSales.reduce((acc, s) => acc + (Number(s.valor) || 0), 0);
     const novoValor = novoSales.reduce((acc, s) => acc + (Number(s.valor) || 0), 0);
@@ -740,7 +745,7 @@ export default function DashboardPage() {
 
         <div className="card">
           <h3 style={{ fontSize: '1.1rem', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Target size={18} color="var(--color-primary)" /> Produção por Vendedor ({tipoOperacao === 'NOVO' ? 'NOVA VENDA' : 'REFIN'})
+            <Target size={18} color="var(--color-primary)" /> Produção por Vendedor ({tipoOperacao === 'NOVO' ? 'Nova Venda' : 'Refin'})
           </h3>
           <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
             Acompanhamento de vendas, metas e operações importadas do período selecionado.
@@ -866,7 +871,7 @@ export default function DashboardPage() {
         {/* Produção por Vendedor */}
         <div className="card">
           <h3 style={{ fontSize: '1.1rem', marginBottom: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Target size={18} color="var(--color-primary)" /> Produção por Vendedor ({tipoOperacao === 'NOVO' ? 'NOVA VENDA' : 'REFIN'})
+            <Target size={18} color="var(--color-primary)" /> Produção por Vendedor ({tipoOperacao === 'NOVO' ? 'Nova Venda' : 'Refin'})
           </h3>
           <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
             Acompanhamento de vendas, metas e operações importadas do período selecionado.
@@ -1086,7 +1091,7 @@ export default function DashboardPage() {
                         <td style={{ color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                           {v.cpf}
                         </td>
-                        <td style={{ whiteSpace: 'nowrap' }}>{v.operacao}</td>
+                        <td style={{ whiteSpace: 'nowrap', color: 'var(--color-info, #2563eb)' }}>{formatOperacaoLabel(v.operacao)}</td>
                         <td style={{ fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap' }}>
                           {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.valor || 0)}
                         </td>

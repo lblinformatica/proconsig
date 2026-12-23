@@ -74,8 +74,16 @@ export default function RelatoriosPage() {
 
   const getContratoDisplay = (v: any) => {
     if (v.operacao === 'REFIN') return v.codigo_operacao || '-';
-    if (v.operacao === 'NOVO') return 'Nova Venda';
+    if (v.operacao === 'NOVO' || v.operacao === 'COMPRA') return '-';
     return v.contrato || v.codigo_operacao || '-';
+  };
+
+  const formatOperacao = (op: string | null | undefined) => {
+    const t = String(op || '').trim().toUpperCase();
+    if (t === 'REFIN') return 'Refin';
+    if (t === 'NOVO') return 'Nova Venda';
+    if (t === 'COMPRA') return 'Compra';
+    return op || '-';
   };
 
   const getFormaRecebimentoFormatted = (v: any) => {
@@ -375,8 +383,7 @@ export default function RelatoriosPage() {
         'CPF Cliente': v.cpf,
         'Órgão': v.orgao || '-',
         'Empresa': v.empresa || '-',
-        'Operação': v.operacao,
-        'Cód. Operação': v.codigo_operacao || '-',
+        'Operação': formatOperacao(v.operacao),
         'Vendedor': getVendedorFormatted(v.corretor),
         'Carteira': getVendedorFormatted(v.carteira),
         'Novo Cliente': v.novo_cliente || '-',
@@ -1294,9 +1301,9 @@ export default function RelatoriosPage() {
               }}
             >
               <option value="">Todas</option>
-              <option value="REFIN">REFIN</option>
-              <option value="NOVO">NOVO</option>
-              <option value="COMPRA">COMPRA</option>
+              <option value="REFIN">Refin</option>
+              <option value="NOVO">Nova Venda</option>
+              <option value="COMPRA">Compra</option>
             </select>
           </div>
           <div style={{ flex: '1 1 110px', minWidth: '110px' }}>
@@ -1458,7 +1465,7 @@ export default function RelatoriosPage() {
                         </button>
                       </div>
                     </td>
-                    <td style={{ whiteSpace: 'nowrap' }}>{v.operacao}</td>
+                    <td style={{ whiteSpace: 'nowrap', color: 'var(--color-info, #2563eb)' }}>{formatOperacao(v.operacao)}</td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v.valor || 0)}</td>
                     <td
                       style={{

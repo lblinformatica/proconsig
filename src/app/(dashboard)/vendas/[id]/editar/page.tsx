@@ -585,10 +585,10 @@ export default function EditarVenda(props: { params: Promise<{ id: string }> }) 
     }
 
     if (name === 'operacao') {
-      if (value === 'NOVO') {
+      if (value === 'NOVO' || value === 'COMPRA') {
         setForm(f => ({
           ...f,
-          operacao: 'NOVO',
+          operacao: value,
           codigo_operacao: '',
           contrato: '',
           valor: '',
@@ -734,8 +734,8 @@ export default function EditarVenda(props: { params: Promise<{ id: string }> }) 
     setError('');
 
     try {
-      // Valida duplicidade excluindo esta venda — Permitir duplicado quando for NOVO contrato (form.operacao === 'NOVO')
-      if (form.operacao !== 'NOVO') {
+      // Valida duplicidade excluindo esta venda — Permitir duplicado quando for NOVO ou COMPRA
+      if (form.operacao !== 'NOVO' && form.operacao !== 'COMPRA') {
         const { data: duplicate } = await supabase.schema(DB_SCHEMA).from('vendas').select('id').eq('cpf', formatCPF(cpf)).eq('contrato', form.contrato).neq('id', params.id).maybeSingle();
         if (duplicate) { setDuplicateModal(true); setLoading(false); return; }
       }
@@ -896,7 +896,7 @@ export default function EditarVenda(props: { params: Promise<{ id: string }> }) 
                     </select>
                   </div>
                   <div><label style={fs}>Empresa</label><input name="empresa" type="text" value={form.empresa} onChange={handleChange} required style={{ width: '100%' }} /></div>
-                  <div><label style={fs}>Operação</label><select name="operacao" value={form.operacao} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem' }}><option value="REFIN">REFIN</option><option value="NOVO">NOVO</option><option value="COMPRA">COMPRA</option></select></div>
+                  <div><label style={fs}>Operação</label><select name="operacao" value={form.operacao} onChange={handleChange} required style={{ width: '100%', padding: '0.5rem' }}><option value="REFIN">Refin</option><option value="NOVO">Nova Venda</option><option value="COMPRA">Compra</option></select></div>
                   <div>
                     <label style={fs}>Operação</label>
                     {form.operacao === 'REFIN' && codigosUnicos.length > 0 ? (
@@ -910,9 +910,9 @@ export default function EditarVenda(props: { params: Promise<{ id: string }> }) 
                         type="text"
                         value={form.codigo_operacao}
                         onChange={handleChange}
-                        required={form.operacao !== 'NOVO'}
-                        disabled={form.operacao === 'NOVO'}
-                        style={{ width: '100%', padding: '0.5rem', ...(form.operacao === 'NOVO' ? readonlyStyle : {}) }}
+                        required={form.operacao !== 'NOVO' && form.operacao !== 'COMPRA'}
+                        disabled={form.operacao === 'NOVO' || form.operacao === 'COMPRA'}
+                        style={{ width: '100%', padding: '0.5rem', ...(form.operacao === 'NOVO' || form.operacao === 'COMPRA' ? readonlyStyle : {}) }}
                       />
                     )}
                   </div>
@@ -1038,8 +1038,8 @@ export default function EditarVenda(props: { params: Promise<{ id: string }> }) 
                       onChange={handleChange}
                       onBlur={handleBlur}
                       required
-                      disabled={form.operacao === 'NOVO'}
-                      style={{ width: '100%', ...(form.operacao === 'NOVO' ? readonlyStyle : {}) }}
+                      disabled={form.operacao === 'NOVO' || form.operacao === 'COMPRA'}
+                      style={{ width: '100%', ...(form.operacao === 'NOVO' || form.operacao === 'COMPRA' ? readonlyStyle : {}) }}
                     />
                   </div>
                   <div><label style={fs}>Líquido (R$)</label><input name="valor_liquido" type="text" value={form.valor_liquido} onChange={handleChange} onBlur={handleBlur} style={{ width: '100%' }} /></div>
@@ -1092,7 +1092,7 @@ export default function EditarVenda(props: { params: Promise<{ id: string }> }) 
               <div className="card" style={{ marginBottom: '1rem' }}>
                 <legend style={ls}>Ativação, Contrato e Lote</legend>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
-                  <div><label style={fs}>Nº do Contrato</label><input name="contrato" type="text" value={form.contrato} onChange={handleChange} disabled={form.operacao === 'REFIN' || form.operacao === 'NOVO'} required={form.operacao !== 'NOVO'} style={form.operacao === 'REFIN' || form.operacao === 'NOVO' ? readonlyStyle : { width: '100%' }} /></div>
+                  <div><label style={fs}>Nº do Contrato</label><input name="contrato" type="text" value={form.contrato} onChange={handleChange} disabled={form.operacao === 'REFIN' || form.operacao === 'NOVO' || form.operacao === 'COMPRA'} required={form.operacao !== 'NOVO' && form.operacao !== 'COMPRA'} style={form.operacao === 'REFIN' || form.operacao === 'NOVO' || form.operacao === 'COMPRA' ? readonlyStyle : { width: '100%' }} /></div>
                   <div><label style={fs}>Conta Ativação</label><input name="conta_ativacao" type="text" value={form.conta_ativacao} onChange={handleChange} onBlur={(e) => buscarEmpresasPorConta(e.target.value)} required style={{ width: '100%' }} /></div>
                   <div><label style={fs}>Empresa Ativação</label><input name="empresa_ativacao" type="text" value={form.empresa_ativacao} onChange={handleChange} required style={{ width: '100%' }} /></div>
                   <div><label style={fs}>Dia Útil Adicional</label><input name="dia_util" type="text" value={form.dia_util} onChange={handleChange} required style={{ width: '100%' }} /></div>

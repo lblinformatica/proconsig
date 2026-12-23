@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { SortableTh } from '@/components/SortableTh';
 import { Pagination } from '@/components/Pagination';
+import { formatOperacaoLabel } from '@/lib/formatters';
 
 const PAGE_SIZE = 50;
 
@@ -117,7 +118,7 @@ function VendasListContent() {
 
   const getContratoDisplay = (v: any) => {
     if (v.operacao === 'REFIN') return v.codigo_operacao || '-';
-    if (v.operacao === 'NOVO') return 'Nova Venda';
+    if (v.operacao === 'NOVO' || v.operacao === 'COMPRA') return '-';
     return v.contrato || v.codigo_operacao || '-';
   };
 
@@ -344,8 +345,7 @@ function VendasListContent() {
         'CPF Cliente': v.cpf,
         'Órgão': v.orgao || '-',
         'Empresa': v.empresa || '-',
-        'Operação': v.operacao,
-        'Cód. Operação': v.codigo_operacao || '-',
+        'Operação': formatOperacaoLabel(v.operacao),
         'Vendedor': getVendedorFormatted(v.corretor),
         'Carteira': getVendedorFormatted(v.carteira),
         'Novo Cliente': v.novo_cliente || '-',
@@ -554,7 +554,7 @@ function VendasListContent() {
                             </button>
                           </div>
                         </td>
-                        <td style={{ whiteSpace: 'nowrap', textTransform: 'capitalize', color: 'var(--color-info, #2563eb)' }}>{v.operacao?.toLowerCase()}</td>
+                        <td style={{ whiteSpace: 'nowrap', color: 'var(--color-info, #2563eb)' }}>{formatOperacaoLabel(v.operacao)}</td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>R$ {v.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>R$ {v.parcela?.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{formatLiquido(v.abat)}</td>

@@ -54,3 +54,11 @@ export function formatGrupoLabel(grupo: string | number | null | undefined, nome
   const nome = (nomeGrupo && nomeGrupo.trim()) || DEFAULT_GRUPO_NOMES[gStr] || '';
   return nome ? `${gStr} - ${nome}` : `${gStr}`;
 }
+
+export function formatOperacaoLabel(op: string | null | undefined): string {
+  const t = String(op || '').trim().toUpperCase();
+  if (t === 'REFIN') return 'Refin';
+  if (t === 'NOVO') return 'Nova Venda';
+  if (t === 'COMPRA') return 'Compra';
+  return op ? String(op).trim() : '-';
+}
